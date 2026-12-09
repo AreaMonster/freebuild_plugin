@@ -1,0 +1,367 @@
+package dev.freebuild.worlds.command;
+
+import dev.freebuild.worlds.FreebuildWorlds;
+import dev.freebuild.worlds.island.Flag;
+import dev.freebuild.worlds.island.Island;
+import dev.freebuild.worlds.island.IslandType;
+import dev.freebuild.worlds.util.Msg;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.World;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.entity.Player;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ThreadLocalRandom;
+
+import static dev.freebuild.worlds.command.IslandCommand.prefix;
+
+public final class AdminCommand implements TabExecutor {
+
+    private final FreebuildWorlds plugin;
+
+    public AdminCommand(FreebuildWorlds plugin) {
+        this.plugin = plugin;
+    }
+
+    private static void say(CommandSender s, String text) {
+        s.sendMessage(Component.text(text));
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length == 0) {
+            say(sender, """
+                    /fbadmin info - loaded worlds and stats
+                    /fbadmin tp <player> - enter any world (ignores privacy)
+                    /fbadmin bypass - build anywhere
+                    /fbadmin unload <player|all> - unload worlds now
+                    /fbadmin delete <player> confirm - delete a world for good
+                    /fbadmin template list|presets|generate|delete - terrain templates (overworld and nether)
+                    /fbadmin nether <player> [template] - load/create someone's Nether
+                    /fbadmin buildspawn - (re)generate the spawn hub (replaces everything within 110 blocks of 0,0!)
+                    /fbadmin migrate <dryrun|run|stop> [limit] - move PlotSquared plots into worlds
+                    /fbadmin feature <player> - toggle "featured" (shown first in the browser)
+                    /fbadmin create <player> <flat|void|normal> - create a world for someone
+                    /fbadmin load <player> - load a world without entering it
+                    /fbadmin probe <x1> <x2> <z> <y> [player] - list blocks along a line (museum or a player world)
+                    /fbadmin levels reset|set|give - builder levels
+                    /fbadmin manage <player|spawn|museum> - change any world's settings, members...
+                    /fbadmin flag <player|spawn|museum> <flag> [on|off] - set a flag directly
+                    /fbadmin lag [freeze|unfreeze <player|world>] - lag guard status
+                    /fbadmin reload""");
+            return true;
+        }
+        switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "info" -> {
+                long loaded = plugin.worlds().loadedCount();
+                say(sender, "Player worlds: " + plugin.store().all().size() + ", loaded now: " + loaded
+                        + ", templates: " + plugin.templates().list(dev.freebuild.worlds.world.TemplateService.Dim.OVERWORLD).size() + " overworld / "
+                        + plugin.templates().list(dev.freebuild.worlds.world.TemplateService.Dim.NETHER).size() + " nether"
+                        + ", museum: " + (plugin.worlds().museumEnabled() ? "enabled" : "disabled"));
+                for (World w : Bukkit.getWorlds()) {
+                    if (!plugin.worlds().isManaged(w)) continue;
+                    Island is = plugin.store().byWorld(w);
+                    say(sender, " - " + (is != null ? is.ownerName() : w.getName()) + ": " + w.getPlayers().size()
+                            + " players, " + w.getLoadedChunks().length + " chunks");
+                }
+            }
+            case "tp" -> {
+                if (!(sender instanceof Player p) || args.length < 2) { say(sender, "/fbadmin tp <player>"); return true; }
+                Island is = byName(args[1]);
+                if (is == null) { Msg.send(p, "unknown-player", "player", args[1]); return true; }
+                plugin.islands().teleport(p, is); // admins pass the privacy check
+            }
+            case "bypass" -> {
+                if (!(sender instanceof Player p)) return true;
+                Msg.send(p, "admin-bypass", "state", plugin.islands().toggleBypass(p) ? "on" : "off");
+            }
+            case "unload" -> {
+                if (args.length < 2) { say(sender, "/fbadmin unload <player|all>"); return true; }
+                if (args[1].equalsIgnoreCase("all")) {
+                    say(sender, "Unloaded " + plugin.worlds().unloadAll() + " worlds.");
+                } else {
+                    Island is = byName(args[1]);
+                    World w = is == null ? null : plugin.worlds().loaded(is);
+                    say(sender, w == null ? "Not loaded." : plugin.worlds().unload(w, true) ? "Unloaded." : "Could not unload.");
+                }
+            }
+            case "delete" -> {
+                if (args.length < 3 || !args[2].equalsIgnoreCase("confirm")) {
+                    say(sender, "This permanently deletes the world. /fbadmin delete <player> confirm");
+                    return true;
+                }
+                Island is = byName(args[1]);
+                if (is == null) { say(sender, "No world for " + args[1]); return true; }
+                plugin.worlds().deleteWorld(is).whenComplete((v, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (err != null) { say(sender, "Delete failed: " + err.getMessage()); return; }
+                    plugin.store().remove(is);
+                    say(sender, "Deleted the world of " + is.ownerName() + ".");
+                }));
+            }
+            case "template", "templates" -> {
+                var ts = plugin.templates();
+                String act = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "list";
+                switch (act) {
+                    case "list" -> {
+                        for (var dim : dev.freebuild.worlds.world.TemplateService.Dim.values()) {
+                            var list = ts.list(dim);
+                            say(sender, dim.id + " (" + list.size() + "): " + String.join(", ",
+                                    list.stream().map(t -> t.id() + (t.biome() == null ? "" : " [" + t.biome() + "]")).toList()));
+                        }
+                        if (ts.isGenerating()) say(sender, "A template is being generated right now.");
+                    }
+                    case "presets" -> {
+                        int n = ts.generatePresets(sender);
+                        say(sender, n == 0 ? "All premade templates exist already." : "Generating " + n + " premade templates one after another (watch the console).");
+                    }
+                    case "generate" -> {
+                        // /fbadmin template generate <overworld|nether> <id> [biome|mixed] [seed] [display name...]
+                        var dim = args.length > 2 ? dev.freebuild.worlds.world.TemplateService.Dim.parse(args[2]) : null;
+                        if (dim == null || args.length < 4) {
+                            say(sender, "/fbadmin template generate <overworld|nether> <id> [biome|mixed] [seed] [name...]");
+                            return true;
+                        }
+                        String id = args[3].toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "");
+                        org.bukkit.block.Biome biome = args.length > 4 ? dev.freebuild.worlds.world.TemplateService.biome(args[4]) : null;
+                        if (args.length > 4 && !args[4].equalsIgnoreCase("mixed") && biome == null) {
+                            say(sender, "Unknown biome " + args[4]);
+                            return true;
+                        }
+                        long seed;
+                        try {
+                            seed = args.length > 5 ? Long.parseLong(args[5]) : ThreadLocalRandom.current().nextLong();
+                        } catch (NumberFormatException e) {
+                            seed = args[5].hashCode();
+                        }
+                        String name = args.length > 6 ? String.join(" ", java.util.Arrays.copyOfRange(args, 6, args.length)) : id;
+                        org.bukkit.Material icon = dim == dev.freebuild.worlds.world.TemplateService.Dim.NETHER ? org.bukkit.Material.NETHERRACK : org.bukkit.Material.GRASS_BLOCK;
+                        ts.queue(sender, dim, id, name, biome, icon, biome == null ? "Mixed terrain" : "Biome: " + args[4], seed);
+                        say(sender, "Queued " + dim.id + " template '" + name + "'. Existing worlds made from it are not changed.");
+                    }
+                    case "delete" -> {
+                        var dim = args.length > 2 ? dev.freebuild.worlds.world.TemplateService.Dim.parse(args[2]) : null;
+                        if (dim == null || args.length < 4 || ts.get(dim, args[3]) == null) {
+                            say(sender, "/fbadmin template delete <overworld|nether> <id>");
+                            return true;
+                        }
+                        ts.delete(dim, args[3]);
+                        say(sender, "Deleted " + dim.id + " template " + args[3] + ". Worlds already made from it keep their terrain.");
+                    }
+                    default -> say(sender, "/fbadmin template list | presets | generate <dim> <id> [biome] [seed] [name] | delete <dim> <id>");
+                }
+            }
+            case "nether" -> {
+                if (args.length < 2) { say(sender, "/fbadmin nether <player> [template]"); return true; }
+                Island is = byName(args[1]);
+                if (is == null) { say(sender, "No world for " + args[1]); return true; }
+                if (!plugin.worlds().netherExists(is)) {
+                    String id = args.length > 2 ? args[2] : (is.netherTemplate() != null ? is.netherTemplate()
+                            : plugin.templates().fallback(dev.freebuild.worlds.world.TemplateService.Dim.NETHER) == null ? null : plugin.templates().fallback(dev.freebuild.worlds.world.TemplateService.Dim.NETHER).id());
+                    if (id == null) { say(sender, "No Nether templates yet: /fbadmin template presets"); return true; }
+                    is.netherTemplate(id);
+                }
+                World w = plugin.worlds().loadNether(is);
+                say(sender, "Loaded " + w.getKey().asString() + " (template " + is.netherTemplate() + "), spawn "
+                        + (int) is.netherSpawn(w).getX() + "," + (int) is.netherSpawn(w).getY() + "," + (int) is.netherSpawn(w).getZ());
+                if (sender instanceof Player p) plugin.islands().teleportNether(p, is);
+            }
+            case "buildspawn" -> {
+                long t = System.currentTimeMillis();
+                plugin.buildSpawn();
+                say(sender, "Generated the spawn hub in " + (System.currentTimeMillis() - t) + " ms and set the world spawn. Portals: spawn-portals.yml");
+            }
+            case "migrate" -> {
+                String mode = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+                int limit = 0;
+                if (args.length > 2) {
+                    try { limit = Integer.parseInt(args[2]); } catch (NumberFormatException ignored) { }
+                }
+                switch (mode) {
+                    case "dryrun", "dry" -> plugin.migrator().run(sender, true, 0);
+                    case "run" -> plugin.migrator().run(sender, false, limit);
+                    case "stop" -> {
+                        plugin.migrator().stop();
+                        say(sender, "Migration will pause after the current owner.");
+                    }
+                    default -> say(sender, "/fbadmin migrate <dryrun|run|stop> [limit]");
+                }
+            }
+            case "feature" -> {
+                if (args.length < 2) { say(sender, "/fbadmin feature <player>"); return true; }
+                Island is = byName(args[1]);
+                if (is == null) { say(sender, "No world for " + args[1]); return true; }
+                is.featured(!is.featured());
+                plugin.store().save(is);
+                say(sender, is.ownerName() + "'s world is " + (is.featured() ? "now featured." : "no longer featured."));
+            }
+            case "create" -> {
+                if (args.length < 3 || IslandType.parse(args[2]) == null) { say(sender, "/fbadmin create <player> <flat|void|normal>"); return true; }
+                OfflinePlayer op = Bukkit.getOfflinePlayerIfCached(args[1]);
+                if (op == null) { say(sender, "Unknown player " + args[1]); return true; }
+                plugin.islands().createFor(op.getUniqueId(), op.getName(), IslandType.parse(args[2]), args.length > 3 ? args[3] : null).whenComplete((is, err) ->
+                        say(sender, err != null ? "Could not create: " + (err.getCause() != null ? err.getCause().getMessage() : err.getMessage())
+                                : "Created " + is.type().displayName() + " world for " + is.ownerName() + ", spawn y=" + (int) is.spawn((org.bukkit.World) null).getY()));
+            }
+            case "load" -> {
+                if (args.length < 2) { say(sender, "/fbadmin load <player>"); return true; }
+                Island is = byName(args[1]);
+                if (is == null) { say(sender, "No world for " + args[1]); return true; }
+                World w = plugin.worlds().load(is);
+                say(sender, "Loaded " + w.getKey().asString() + " (unloads again when empty).");
+            }
+            case "probe" -> {
+                if (args.length < 5) { say(sender, "/fbadmin probe <x1> <x2> <z> <y> [player]"); return true; }
+                World w;
+                if (args.length > 5) {
+                    Island is = byName(args[5]);
+                    if (is == null) { say(sender, "No world for " + args[5]); return true; }
+                    w = plugin.worlds().load(is);
+                } else {
+                    w = plugin.worlds().loadMuseum();
+                }
+                if (w == null) { say(sender, "Museum not available."); return true; }
+                int x1 = Integer.parseInt(args[1]), x2 = Integer.parseInt(args[2]);
+                int z = Integer.parseInt(args[3]), y = Integer.parseInt(args[4]);
+                StringBuilder sb = new StringBuilder();
+                Material run = null;
+                int runStart = x1;
+                for (int x = x1; x <= x2 + 1; x++) {
+                    Material m = x <= x2 ? w.getBlockAt(x, y, z).getType() : null;
+                    if (m != run) {
+                        if (run != null) sb.append(runStart).append("..").append(x - 1).append("=").append(run.name().toLowerCase()).append("  ");
+                        run = m;
+                        runStart = x;
+                    }
+                }
+                say(sender, "y=" + y + " z=" + z + ": " + sb);
+            }
+            case "levels" -> {
+                var lv = plugin.levels();
+                String act = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+                switch (act) {
+                    case "reset" -> {
+                        if (args.length < 3) { say(sender, "/fbadmin levels reset <player|all>"); return true; }
+                        if (args[2].equalsIgnoreCase("all")) {
+                            say(sender, "Reset the levels of " + lv.resetAll() + " players. Everyone starts at level 1.");
+                        } else {
+                            OfflinePlayer op = Bukkit.getOfflinePlayerIfCached(args[2]);
+                            if (op == null) { say(sender, "Unknown player " + args[2]); return true; }
+                            lv.reset(op.getUniqueId());
+                            say(sender, "Reset " + op.getName() + " to level 1.");
+                        }
+                    }
+                    case "set", "give" -> {
+                        if (args.length < 4) { say(sender, "/fbadmin levels set <player> <level>  |  give <player> <xp>"); return true; }
+                        Player target = Bukkit.getPlayerExact(args[2]);
+                        OfflinePlayer op = target != null ? target : Bukkit.getOfflinePlayerIfCached(args[2]);
+                        if (op == null) { say(sender, "Unknown player " + args[2]); return true; }
+                        long n;
+                        try { n = Long.parseLong(args[3]); } catch (NumberFormatException ex) { say(sender, "Not a number: " + args[3]); return true; }
+                        if (act.equals("set")) {
+                            lv.setLevel(op.getUniqueId(), (int) Math.max(1, n));
+                            say(sender, op.getName() + " is now level " + lv.level(op.getUniqueId()) + ".");
+                        } else if (target != null) {
+                            lv.give(target, n, "from an admin");
+                            say(sender, "Gave " + n + " XP to " + target.getName() + ".");
+                        } else {
+                            say(sender, "The player must be online to receive XP.");
+                        }
+                        lv.sync(op.getUniqueId());
+                    }
+                    default -> say(sender, "/fbadmin levels reset <player|all>  |  set <player> <level>  |  give <player> <xp>");
+                }
+            }
+            case "manage" -> {
+                if (!(sender instanceof Player p) || args.length < 2) { say(sender, "/fbadmin manage <player|spawn|museum>"); return true; }
+                Island is = target(args[1]);
+                if (is == null) { say(sender, "No world for " + args[1]); return true; }
+                plugin.menus().manage(p, is);
+            }
+            case "flag" -> {
+                if (args.length < 3) { say(sender, "/fbadmin flag <player|spawn|museum> <flag> [on|off]"); return true; }
+                Island is = target(args[1]);
+                if (is == null) { say(sender, "No world for " + args[1]); return true; }
+                if (sender instanceof Player p && !plugin.islands().canManage(p, is)) { Msg.send(p, "no-permission"); return true; }
+                Flag f = Flag.parse(args[2]);
+                if (f == null) { say(sender, "Unknown flag. Flags: " + String.join(", ", java.util.Arrays.stream(Flag.values()).map(x -> x.key).toList())); return true; }
+                boolean value = args.length > 3 ? args[3].matches("(?i)on|true|yes|allow|1") : !is.flag(f);
+                is.flag(f, value);
+                plugin.islands().settingsChanged(is);
+                say(sender, is.name() + ": " + f.label + " = " + (value ? "on" : "off"));
+            }
+            case "lag" -> {
+                var guard = plugin.lagGuard();
+                if (args.length >= 3 && (args[1].equalsIgnoreCase("freeze") || args[1].equalsIgnoreCase("unfreeze"))) {
+                    Island is = byName(args[2]);
+                    World w = is != null ? plugin.worlds().loaded(is) : Bukkit.getWorld(args[2]);
+                    if (w == null) { say(sender, "That world is not loaded."); return true; }
+                    if (args[1].equalsIgnoreCase("freeze")) say(sender, "Frozen, removed " + guard.freeze(w, 60, "manual freeze by " + sender.getName()) + " entities.");
+                    else { guard.unfreeze(w); say(sender, "Unfrozen."); }
+                    return true;
+                }
+                say(sender, String.format("Server: %.1f ms/tick (TPS %.1f). Worst worlds:", guard.lastMspt(), Bukkit.getTPS()[0]));
+                List<World> ws = new java.util.ArrayList<>(Bukkit.getWorlds());
+                ws.sort((a, b) -> Double.compare(guard.score(b), guard.score(a)));
+                for (int i = 0; i < Math.min(6, ws.size()); i++) say(sender, " - " + guard.describe(ws.get(i)));
+            }
+            case "reload" -> {
+                plugin.reloadConfig();
+                Msg.load(plugin);
+                plugin.spawnListener().reload();
+                plugin.lagGuard().reload();
+                say(sender, "Reloaded config.yml, messages.yml and spawn-portals.yml.");
+            }
+            default -> say(sender, "Unknown subcommand. /fbadmin for help.");
+        }
+        return true;
+    }
+
+    /** A player's world, or the spawn/museum settings. */
+    private Island target(String name) {
+        if (name.equalsIgnoreCase("spawn")) return plugin.special().spawn();
+        if (name.equalsIgnoreCase("museum")) return plugin.special().museum();
+        return byName(name);
+    }
+
+    private Island byName(String name) {
+        for (Island is : plugin.store().all()) {
+            if (is.ownerName().equalsIgnoreCase(name)) return is;
+        }
+        OfflinePlayer op = Bukkit.getOfflinePlayerIfCached(name);
+        return op == null ? null : plugin.store().get(op.getUniqueId());
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 1) {
+            return prefix(List.of("info", "levels", "manage", "flag", "lag", "tp", "bypass", "feature", "create", "load", "unload", "delete", "template", "nether", "buildspawn", "migrate", "probe", "reload"), args[0]);
+        }
+        if (args.length == 2) {
+            return switch (args[0].toLowerCase(Locale.ROOT)) {
+                case "migrate" -> prefix(List.of("dryrun", "run", "stop"), args[1]);
+                case "lag" -> prefix(List.of("freeze", "unfreeze"), args[1]);
+                case "levels" -> prefix(List.of("reset", "set", "give"), args[1]);
+                case "manage", "flag" -> {
+                    List<String> names = new java.util.ArrayList<>(List.of("spawn", "museum"));
+                    plugin.store().all().forEach(i -> names.add(i.ownerName()));
+                    yield prefix(names, args[1]);
+                }
+                case "template", "templates" -> prefix(List.of("list", "presets", "generate", "delete"), args[1]);
+                case "nether" -> prefix(plugin.store().all().stream().map(Island::ownerName).toList(), args[1]);
+                case "tp", "load", "unload", "delete", "feature" -> prefix(plugin.store().all().stream().map(Island::ownerName).toList(), args[1]);
+                default -> List.of();
+            };
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("flag")) {
+            return prefix(java.util.Arrays.stream(Flag.values()).map(f -> f.key).toList(), args[2]);
+        }
+        if (args.length == 4 && args[0].equalsIgnoreCase("flag")) return prefix(List.of("on", "off"), args[3]);
+        return List.of();
+    }
+}

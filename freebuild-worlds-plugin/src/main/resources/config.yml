@@ -1,0 +1,155 @@
+# FreebuildWorlds configuration
+#
+# Every player world is stored as its own dimension inside the main level folder:
+#   <level-name>/dimensions/freebuild/island_<owner-uuid>/
+# Worlds are only loaded while someone is in them.
+
+# Side length of each player world in blocks (world border, centred on 0,0).
+world-size: 1000
+
+# Unload a player world after it has been empty for this many seconds.
+unload-after-seconds: 120
+# How often (seconds) to look for empty worlds.
+unload-check-interval-seconds: 20
+
+# New worlds are public unless the owner makes them private.
+default-private: false
+
+# Surface height of FLAT worlds (top grass layer). 62 matches the old plot world.
+flat-surface-y: 62
+
+# When a player logs back in, put them back where they were (if they may still enter).
+rejoin-last-location: true
+
+# Put players into creative when they enter any of these worlds.
+force-creative: true
+
+# The spawn world (main world). Generated as a floating hub with portals on first start;
+# regenerate with /fbadmin buildspawn. Portals are in spawn-portals.yml.
+spawn:
+  lock-time-and-weather: true
+  # Register /spawn (and /hub) if no other plugin provides /spawn.
+  command: true
+  # Cherry petals and sparkles around the spawn hub.
+  ambient-particles: true
+  # Lines on the "how it works" board at spawn (MiniMessage). Refreshed every minute.
+  tips:
+    - "Walk through the <#5ee7a0>green gate</#5ee7a0> or type <yellow>/is</yellow> to get your own 1000×1000 world."
+    - "Choose <white>flat</white>, <white>void</white> or <white>natural terrain</white>."
+    - "Use <aqua>WorldEdit</aqua> and <aqua>Axiom</aqua> anywhere in your world."
+    - "<yellow>/is trust <name></yellow> lets friends build with you."
+    - "Visit others through the <#3fb8ff>blue gate</#3fb8ff> or <yellow>/is visit</yellow>, search with <yellow>/is search</yellow>."
+    - "Like worlds you enjoy with <yellow>/is like</yellow>. The best end up on the podium!"
+    - "Private worlds: <yellow>/is private</yellow>. Settings & flags: <yellow>/is settings</yellow>."
+  time: 6000
+
+# Worlds nobody can build in (except admins in /fbadmin bypass mode).
+# The museum world is added automatically while it is enabled.
+protected-worlds:
+  - spawn
+
+# Permissions given to a player only while they stand in a world they own or are a member of.
+# Granted as a Bukkit permission attachment, so it works together with LuckPerms.
+# Prefix a node with "-" to set it to false.
+builder-permissions:
+  - worldedit.*
+  - fawe.permpack.basic
+  - -worldedit.reload
+  - -worldedit.report
+  - -worldedit.debugpaste
+  - axiom.default
+
+# Permissions every player gets everywhere. Axiom checks its permissions when a player
+# joins, so axiom.use must be granted globally. Edits are still blocked outside worlds
+# the player may build in.
+global-permissions:
+  - axiom.use
+
+# Builder levels, tiers and achievements. XP can't be farmed by placing/breaking blocks: it comes from
+# minutes spent building (hand, WorldEdit, Axiom), active minutes, a daily bonus that grows with the
+# login streak, exploring other worlds, likes and visits to your world, and one-time achievements.
+# Tiers: Newcomer 1, Builder 5, Architect 15, Master Builder 30, Legend 50, Mythic 75.
+levels:
+  enabled: true
+  # XP for level L -> L+1 = base-xp + xp-per-level*(L-1) + xp-per-level-squared*(L-1)^2
+  base-xp: 100
+  xp-per-level: 40
+  xp-per-level-squared: 2
+  xp:
+    build-minute: 5       # a minute with at least blocks-for-build-minute blocks placed, or any WE/Axiom edit
+    active-minute: 1      # a minute online, not AFK, not building
+    daily-login: 20       # first join of the day...
+    streak-bonus: 10      # ...plus this per day of streak (up to streak-max-days)
+    explore: 3            # per different world you visit each day
+    visit-received: 5     # per player visiting your world each day
+    like-received: 25     # once per player who likes your world
+  streak-max-days: 7
+  explore-per-day: 15
+  blocks-for-build-minute: 8
+  afk-after-seconds: 180
+  # "+5 XP building" in the action bar
+  show-xp-gains: true
+  # broadcast every Nth level (tier changes are always announced; 0 = never)
+  announce-every: 10
+  # keep the network MySQL table of the LevelPlaceholders plugin up to date (via /levelsync)
+  sync-levelplaceholders: true
+
+# Terrain templates (natural Overworld worlds and every player's Nether are copies of one).
+# /fbadmin template presets generates the premade ones; /fbadmin template list shows what exists.
+templates:
+  # used when a player didn't choose one (e.g. /is create normal without a template)
+  default-overworld: classic
+  default-nether: classic
+
+# Stops single players/worlds from lagging the server. All worlds share one main thread.
+lag-guard:
+  enabled: true
+  # Hard caps (-1 = no cap)
+  max-primed-tnt-per-world: 48
+  max-explosions-per-second-per-world: 40
+  max-blocks-per-explosion: 300
+  max-falling-blocks-per-world: 150
+  max-mobs-per-world: 300
+  max-mobs-per-chunk: 40
+  max-items-per-chunk: 80
+  max-projectiles-per-chunk: 48
+  max-armor-stands-per-chunk: 128
+  max-vehicles-per-chunk: 24
+  # Never spawned by players (spawn eggs, building them...). Commands still work.
+  blocked-entities: [WITHER, ENDER_DRAGON]
+  # A chunk going over these per second gets that activity paused for overheat-seconds.
+  redstone-updates-per-chunk-per-second: 2500
+  piston-moves-per-chunk-per-second: 200
+  liquid-flows-per-chunk-per-second: 1500
+  overheat-seconds: 20
+  # If the server stays above mspt-threshold ms per tick for `seconds` seconds, the world that is
+  # most likely causing it gets its TNT/items/falling blocks cleared and is frozen for freeze-seconds.
+  emergency:
+    mspt-threshold: 45
+    seconds: 3
+    freeze-seconds: 60
+    min-score: 150
+
+# The old shared Freebuild world, kept read-only as a museum.
+# To remove it later: set enabled to false, restart, then delete
+#   <level-name>/dimensions/freebuild/museum/
+museum:
+  enabled: true
+  # Dimension name under <level-name>/dimensions/freebuild/
+  dimension: museum
+  # Where /museum takes players.
+  spawn: {x: -52.5, y: 68.0, z: -81.5, yaw: 0.0, pitch: 0.0}
+
+# PlotSquared → FreebuildWorlds migration (/fbadmin migrate). Reads from the museum world.
+migration:
+  plotsquared-db: plugins/FreebuildWorlds/migration/storage.db
+  plotsquared-world: Freebuild
+  plot-size: 100
+  road-width: 7
+  road-offset-x: 0
+  road-offset-z: 0
+  # Copy this vertical range of each plot (skips the old bedrock floor at y=0).
+  min-y: 1
+  max-y: 319
+  # Gap between plots when an owner had several.
+  gap: 24

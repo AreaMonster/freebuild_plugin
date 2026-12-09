@@ -1,0 +1,76 @@
+# FreebuildWorlds messages (MiniMessage format: https://docs.advntr.dev/minimessage/format)
+prefix: "<dark_gray>[<gradient:#5ee7a0:#3fb8ff>Freebuild</gradient>]</dark_gray> "
+
+no-island: "<prefix><gray>You don't have a world yet. Use <yellow>/is create</yellow> or <yellow>/is</yellow> to make one."
+already-have-island: "<prefix><red>You already have a world. Use <yellow>/is home</yellow>."
+creating: "<prefix><gray>Creating your <yellow><type></yellow> world..."
+created: "<prefix><green>Your world is ready! Welcome home."
+create-failed: "<prefix><red>Could not create your world: <reason>"
+loading: "<prefix><gray>Loading <yellow><name></yellow>..."
+teleported-home: "<prefix><gray>Welcome back to <yellow><name></yellow>."
+teleported-visit: "<prefix><gray>You are visiting <yellow><name></yellow> by <aqua><owner></aqua>."
+visitor-joined: "<prefix><aqua><player></aqua><gray> is visiting your world."
+unknown-player: "<prefix><red>No world found for <yellow><player></yellow>."
+is-private: "<prefix><red><owner>'s world is private."
+is-banned: "<prefix><red>You are banned from <owner>'s world."
+not-owner: "<prefix><red>Only the owner can do that."
+not-in-own-world: "<prefix><red>Stand in your own world to do that."
+privacy-now: "<prefix><gray>Your world is now <yellow><state></yellow>."
+trusted: "<prefix><green><player> can now build in your world."
+untrusted: "<prefix><gray><player> can no longer build in your world."
+already-member: "<prefix><red><player> is already a member."
+not-member: "<prefix><red><player> is not a member."
+cannot-self: "<prefix><red>You can't do that to yourself."
+banned: "<prefix><gray><player> is now banned from your world."
+unbanned: "<prefix><gray><player> is no longer banned."
+kicked: "<prefix><gray><player> was sent back to spawn."
+you-were-kicked: "<prefix><red>You were removed from <owner>'s world."
+not-in-your-world: "<prefix><red><player> is not in your world."
+spawn-set: "<prefix><green>World spawn set to your position."
+renamed: "<prefix><green>Your world is now called <yellow><name></yellow>."
+name-too-long: "<prefix><red>Names can be at most 32 characters."
+setting-changed: "<prefix><gray><setting>: <yellow><value></yellow>"
+reset-confirm: "<prefix><red>This deletes everything in your world! Type <yellow>/is reset <type> confirm</yellow> to continue."
+reset-done: "<prefix><green>Your world was reset."
+no-build: "<red>You can't build here."
+no-interact: "<red>You can't use that here."
+museum-disabled: "<prefix><red>The museum is closed."
+museum-welcome: "<prefix><gray>Welcome to the <gold>Freebuild Museum</gold>, the old plot world. Look, but don't touch!"
+at-spawn: "<prefix><gray>Welcome back to spawn!"
+nether-creating: "<prefix><gray>Creating your <#ff6a3d>Nether</#ff6a3d>..."
+no-nether-yet: "<prefix><gray><owner>'s world has no Nether yet."
+portal-no-return: "<prefix><gray>There is no portal here on this side, so you were sent to the world's spawn."
+no-random: "<prefix><gray>There are no other worlds to visit yet."
+liked: "<prefix><red>❤</red> <gray>You like <white><name></white>!"
+unliked: "<prefix><gray>You no longer like <white><name></white>."
+like-where: "<prefix><red>Stand in someone's world to like it."
+unknown-flag: "<prefix><red>Unknown flag. Flags: <gray><flags>"
+welcome-new: "<prefix><gray>Welcome! Walk through the <#5ee7a0>green gate</#5ee7a0> or type <yellow>/is</yellow> to get your own world."
+admin-editing: "<prefix><red>[Admin]</red> <gray>Changing <white><name></white>."
+not-for-special: "<prefix><red>That doesn't apply to <white><name></white>. Use <yellow>/is settings</yellow> or <yellow>/is setspawn</yellow> there."
+admin-bypass: "<prefix><gray>Admin bypass: <yellow><state></yellow>"
+no-permission: "<prefix><red>You don't have permission."
+player-only: "Only players can do that."
+help: |-
+  <gradient:#5ee7a0:#3fb8ff><bold>Freebuild Worlds</bold></gradient>
+  <yellow>/is</yellow> <gray>- open the menu</gray>
+  <yellow>/is create [flat|void|normal]</yellow> <gray>- create your world</gray>
+  <yellow>/is home</yellow> <gray>- go to your world</gray>
+  <yellow>/is visit [player]</yellow> <gray>- visit a world (no name: browse)</gray>
+  <yellow>/is search <text></yellow> <gray>- find worlds by name, owner or description</gray>
+  <yellow>/is nether</yellow> <gray>- your own Nether (portals in your world lead there too)</gray>
+  <yellow>/is templates</yellow> <gray>- look at all terrain styles</gray>
+  <yellow>/is random</yellow> <gray>- visit a random world</gray>
+  <yellow>/spawn</yellow> <gray>- back to the spawn hub</gray>
+  <yellow>/is like</yellow> <gray>- like the world you're in</gray>
+  <yellow>/is trust|untrust <player></yellow> <gray>- let someone build</gray>
+  <yellow>/is ban|unban|kick <player></yellow> <gray>- manage visitors</gray>
+  <yellow>/is private|public</yellow> <gray>- who may visit</gray>
+  <yellow>/is setspawn</yellow> <gray>- set where visitors arrive</gray>
+  <yellow>/is name|desc|greeting <text></yellow> <gray>- name, description, welcome title</gray>
+  <yellow>/is icon</yellow> <gray>- use the held item as your world's icon</gray>
+  <yellow>/is settings</yellow> <gray>- time, weather and 20 flags</gray>
+  <yellow>/is flag <flag> on|off</yellow> <gray>- change one flag directly</gray>
+  <yellow>/is info [player]</yellow> <gray>- world info</gray>
+  <yellow>/is reset <flat|void|normal></yellow> <gray>- start over</gray>
+  <yellow>/museum</yellow> <gray>- visit the old Freebuild world</gray>

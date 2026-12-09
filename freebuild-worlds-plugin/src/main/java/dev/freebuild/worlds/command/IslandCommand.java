@@ -1,0 +1,287 @@
+package dev.freebuild.worlds.command;
+
+import dev.freebuild.worlds.FreebuildWorlds;
+import dev.freebuild.worlds.gui.Menus;
+import dev.freebuild.worlds.island.Flag;
+import dev.freebuild.worlds.island.Island;
+import dev.freebuild.worlds.island.IslandType;
+import dev.freebuild.worlds.util.Msg;
+import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.entity.Player;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+public final class IslandCommand implements TabExecutor {
+
+    private static final List<String> SUBS = List.of("help", "create", "home", "visit", "trust", "untrust", "ban", "unban",
+            "kick", "private", "public", "setspawn", "name", "desc", "greeting", "icon", "flag", "settings", "members", "info",
+            "like", "random", "search", "reset", "museum", "spawn", "nether", "templates");
+
+    private final FreebuildWorlds plugin;
+
+    public IslandCommand(FreebuildWorlds plugin) {
+        this.plugin = plugin;
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!(sender instanceof Player p)) {
+            Msg.send(sender, "player-only");
+            return true;
+        }
+        Menus menus = plugin.menus();
+        if (args.length == 0) {
+            menus.main(p);
+            return true;
+        }
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "help", "?" -> Msg.send(p, "help");
+            case "create", "new" -> {
+                if (!p.hasPermission("freebuild.island.create")) { Msg.send(p, "no-permission"); return true; }
+                IslandType t = args.length > 1 ? IslandType.parse(args[1]) : null;
+                if (t == null) menus.create(p);
+                else if (t == IslandType.NORMAL && args.length < 3) {
+                    menus.templatePicker(p, dev.freebuild.worlds.world.TemplateService.Dim.OVERWORLD, (pp, id) -> { pp.closeInventory(); plugin.islands().create(pp, t, id); }, menus::create);
+                } else plugin.islands().create(p, t, args.length > 2 ? args[2] : null);
+            }
+            case "home", "h", "go", "tp" -> plugin.islands().home(p);
+            case "nether" -> plugin.islands().nether(p);
+            case "templates", "gallery" -> menus.gallery(p);
+            case "visit", "v", "warp" -> {
+                if (args.length < 2) { menus.browse(p, 0, Menus.Sort.POPULAR, Menus.Filter.ALL); return true; }
+                Island is = find(args[1]);
+                if (is == null) {
+                    // no exact match: show everything that contains the text
+                    menus.browse(p, 0, Menus.Sort.POPULAR, Menus.Filter.ALL, String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
+                    return true;
+                }
+                plugin.islands().teleport(p, is);
+            }
+            case "museum" -> plugin.islands().museum(p);
+            case "search", "find" -> {
+                if (args.length < 2) menus.search(p);
+                else menus.browse(p, 0, Menus.Sort.POPULAR, Menus.Filter.ALL, String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
+            }
+            case "spawn", "hub", "lobby" -> plugin.islands().spawn(p);
+            case "random", "rtp" -> plugin.islands().visitRandom(p);
+            case "like", "unlike" -> {
+                Island here = plugin.store().byWorld(p.getWorld());
+                if (here == null) { Msg.send(p, "like-where"); return true; }
+                if (here.isOwner(p.getUniqueId())) { Msg.send(p, "cannot-self"); return true; }
+                boolean liked = plugin.islands().toggleLike(here, p);
+                Msg.send(p, liked ? "liked" : "unliked", "name", here.name());
+            }
+            case "info" -> {
+                Island is = args.length > 1 ? find(args[1]) : islandHere(p);
+                if (is == null) { Msg.send(p, args.length > 1 ? "unknown-player" : "no-island", "player", args.length > 1 ? args[1] : ""); return true; }
+                p.sendMessage(Msg.parse("<prefix><white><bold><name></bold> <gray>by <aqua><owner></aqua>"
+                                + "\n<gray>Type: <white><type></white> · Visits: <white><visits></white> · Members: <white><members></white> · <state>",
+                        "name", is.name(), "owner", is.ownerName(), "type", is.type().displayName(),
+                        "visits", String.valueOf(is.visits()) + " · ❤ " + is.likes().size(), "members", String.valueOf(is.members().size()),
+                        "state", is.isPrivate() ? "private" : "public"));
+            }
+            default -> ownerCommand(p, sub, args);
+        }
+        return true;
+    }
+
+    /** Subcommands an admin may run on the world they stand in. */
+    private static final java.util.Set<String> MANAGE = java.util.Set.of("settings", "flags", "flag", "set", "members", "team",
+            "private", "lock", "public", "unlock", "open", "privacy", "setspawn", "sethome", "name", "rename", "desc",
+            "description", "greeting", "welcome", "icon", "trust", "add", "untrust", "remove", "ban", "deny", "unban", "undeny", "kick");
+    /** ...and the ones that make sense for spawn/museum. */
+    private static final java.util.Set<String> SPECIAL_OK = java.util.Set.of("settings", "flags", "flag", "set", "setspawn", "sethome");
+
+    /**
+     * Commands that act on a world: the sender's own, or, for admins standing in a world they may
+     * manage (freebuild.admin.worlds / .spawn / .museum), that world.
+     */
+    private void ownerCommand(Player p, String sub, String[] args) {
+        Island is;
+        Island here = plugin.islands().manageableHere(p);
+        if (here != null && MANAGE.contains(sub)) {
+            if (plugin.special().isSpecial(here) && !SPECIAL_OK.contains(sub)) {
+                Msg.send(p, "not-for-special", "name", here.name());
+                return;
+            }
+            is = here;
+            Msg.send(p, "admin-editing", "name", here.name());
+        } else {
+            is = plugin.store().get(p.getUniqueId());
+            if (is == null) {
+                Msg.send(p, "no-island");
+                return;
+            }
+        }
+        switch (sub) {
+            case "settings", "flags" -> plugin.menus().settings(p, is);
+            case "members", "team" -> plugin.menus().members(p, is);
+            case "private", "lock" -> {
+                plugin.islands().setPrivate(is, true);
+                Msg.send(p, "privacy-now", "state", "private");
+            }
+            case "public", "unlock", "open" -> {
+                plugin.islands().setPrivate(is, false);
+                Msg.send(p, "privacy-now", "state", "public");
+            }
+            case "privacy" -> {
+                plugin.islands().setPrivate(is, !is.isPrivate());
+                Msg.send(p, "privacy-now", "state", is.isPrivate() ? "private" : "public");
+            }
+            case "setspawn", "sethome" -> {
+                if (plugin.store().byWorld(p.getWorld()) != is) { Msg.send(p, "not-in-own-world"); return; }
+                plugin.islands().setSpawn(is, p.getLocation());
+                Msg.send(p, "spawn-set");
+            }
+            case "name", "rename" -> {
+                if (args.length < 2) { Msg.send(p, "help"); return; }
+                String name = String.join(" ", Arrays.copyOfRange(args, 1, args.length)).trim();
+                if (name.length() > 32) { Msg.send(p, "name-too-long"); return; }
+                is.name(name);
+                plugin.store().save(is);
+                Msg.send(p, "renamed", "name", name);
+            }
+            case "desc", "description" -> {
+                String text = args.length < 2 ? null : String.join(" ", Arrays.copyOfRange(args, 1, args.length)).trim();
+                is.description(text == null || text.equals("-") ? null : text.substring(0, Math.min(60, text.length())));
+                plugin.store().save(is);
+                Msg.send(p, "setting-changed", "setting", "Description", "value", is.description() == null ? "none" : is.description());
+            }
+            case "greeting", "welcome" -> {
+                String text = args.length < 2 ? null : String.join(" ", Arrays.copyOfRange(args, 1, args.length)).trim();
+                is.greeting(text == null || text.equals("-") ? null : text.substring(0, Math.min(60, text.length())));
+                plugin.store().save(is);
+                Msg.send(p, "setting-changed", "setting", "Welcome message", "value", is.greeting() == null ? "none" : is.greeting());
+            }
+            case "icon" -> {
+                org.bukkit.Material held = p.getInventory().getItemInMainHand().getType();
+                is.icon(held.isAir() ? null : held);
+                plugin.store().save(is);
+                Msg.send(p, "setting-changed", "setting", "Icon", "value", held.isAir() ? "your head" : held.getKey().getKey());
+            }
+            case "flag", "set" -> {
+                if (args.length < 2) { plugin.menus().settings(p, is); return; }
+                Flag f = Flag.parse(args[1]);
+                if (f == null) {
+                    Msg.send(p, "unknown-flag", "flags", String.join(", ", Arrays.stream(Flag.values()).map(x -> x.key).toList()));
+                    return;
+                }
+                boolean value = args.length > 2 ? args[2].matches("(?i)on|true|yes|allow|1") : !is.flag(f);
+                is.flag(f, value);
+                plugin.islands().settingsChanged(is);
+                Msg.send(p, "setting-changed", "setting", f.label, "value", value ? "on" : "off");
+            }
+            case "trust", "add" -> withTarget(p, args, target -> {
+                if (target.getUniqueId().equals(p.getUniqueId())) { Msg.send(p, "cannot-self"); return; }
+                if (plugin.islands().trust(is, target)) Msg.send(p, "trusted", "player", nameOf(target, args[1]));
+                else Msg.send(p, "already-member", "player", nameOf(target, args[1]));
+            });
+            case "untrust", "remove" -> withTarget(p, args, target -> {
+                if (plugin.islands().untrust(is, target)) Msg.send(p, "untrusted", "player", nameOf(target, args[1]));
+                else Msg.send(p, "not-member", "player", nameOf(target, args[1]));
+            });
+            case "ban", "deny" -> withTarget(p, args, target -> {
+                if (target.getUniqueId().equals(p.getUniqueId())) { Msg.send(p, "cannot-self"); return; }
+                plugin.islands().ban(is, target);
+                Msg.send(p, "banned", "player", nameOf(target, args[1]));
+            });
+            case "unban", "undeny" -> withTarget(p, args, target -> {
+                plugin.islands().unban(is, target);
+                Msg.send(p, "unbanned", "player", nameOf(target, args[1]));
+            });
+            case "kick" -> {
+                if (args.length < 2) { Msg.send(p, "help"); return; }
+                Player target = Bukkit.getPlayerExact(args[1]);
+                if (target == null || !plugin.islands().kick(is, target)) Msg.send(p, "not-in-your-world", "player", args[1]);
+                else Msg.send(p, "kicked", "player", target.getName());
+            }
+            case "reset" -> {
+                IslandType t = args.length > 1 ? IslandType.parse(args[1]) : null;
+                if (t == null) { Msg.send(p, "reset-confirm", "type", "flat|void|normal"); return; }
+                // /is reset <type> [template] confirm
+                if (!args[args.length - 1].equalsIgnoreCase("confirm")) {
+                    Msg.send(p, "reset-confirm", "type", t.name().toLowerCase() + (t == IslandType.NORMAL ? " <template>" : ""));
+                    return;
+                }
+                String template = t == IslandType.NORMAL && args.length > 3 ? args[2] : null;
+                plugin.islands().reset(p, t, template);
+            }
+            default -> Msg.send(p, "help");
+        }
+    }
+
+    private void withTarget(Player p, String[] args, java.util.function.Consumer<OfflinePlayer> action) {
+        if (args.length < 2) { Msg.send(p, "help"); return; }
+        OfflinePlayer target = Bukkit.getOfflinePlayerIfCached(args[1]);
+        if (target == null) { Msg.send(p, "unknown-player", "player", args[1]); return; }
+        action.accept(target);
+    }
+
+    private static String nameOf(OfflinePlayer op, String fallback) {
+        return op.getName() != null ? op.getName() : fallback;
+    }
+
+    private Island islandHere(Player p) {
+        Island is = plugin.store().byWorld(p.getWorld());
+        return is != null ? is : plugin.store().get(p.getUniqueId());
+    }
+
+    /** Finds an island by owner name (online, cached) or island name. */
+    private Island find(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null && plugin.store().get(online.getUniqueId()) != null) return plugin.store().get(online.getUniqueId());
+        for (Island is : plugin.store().all()) {
+            if (is.ownerName().equalsIgnoreCase(name)) return is;
+        }
+        OfflinePlayer op = Bukkit.getOfflinePlayerIfCached(name);
+        if (op != null && plugin.store().get(op.getUniqueId()) != null) return plugin.store().get(op.getUniqueId());
+        for (Island is : plugin.store().all()) {
+            if (is.rawName() != null && is.rawName().equalsIgnoreCase(name)) return is;
+        }
+        return null;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 1) return prefix(SUBS, args[0]);
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        if (args.length == 2) {
+            switch (sub) {
+                case "create", "reset" -> { return prefix(List.of("flat", "void", "normal"), args[1]); }
+                case "nether" -> { return List.of(); }
+                case "flag", "flags", "set" -> { return prefix(Arrays.stream(Flag.values()).map(f -> f.key).toList(), args[1]); }
+                case "visit", "info" -> {
+                    List<String> names = new ArrayList<>();
+                    for (Island is : plugin.store().all()) names.add(is.ownerName());
+                    return prefix(names, args[1]);
+                }
+                case "trust", "untrust", "ban", "unban", "kick", "add", "remove" -> {
+                    return prefix(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[1]);
+                }
+                default -> { return List.of(); }
+            }
+        }
+        if (args.length == 3 && (sub.equals("create") || sub.equals("reset")) && args[1].equalsIgnoreCase("normal")) {
+            List<String> ids = new java.util.ArrayList<>(plugin.templates().list(dev.freebuild.worlds.world.TemplateService.Dim.OVERWORLD).stream().map(t -> t.id()).toList());
+            if (sub.equals("reset")) ids.add("confirm");
+            return prefix(ids, args[2]);
+        }
+        if (args.length == 3 && sub.equals("reset")) return prefix(List.of("confirm"), args[2]);
+        if (args.length == 4 && sub.equals("reset")) return prefix(List.of("confirm"), args[3]);
+        if (args.length == 3 && (sub.equals("flag") || sub.equals("flags") || sub.equals("set"))) return prefix(List.of("on", "off"), args[2]);
+        return List.of();
+    }
+
+    static List<String> prefix(List<String> options, String typed) {
+        String t = typed.toLowerCase(Locale.ROOT);
+        return options.stream().filter(o -> o.toLowerCase(Locale.ROOT).startsWith(t)).limit(50).toList();
+    }
+}

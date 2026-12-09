@@ -1,0 +1,10 @@
+# Server folders (worlds, logs, jars) - huge and full of runtime data
+/current freebuild server/
+/new freebuild server/
+/freebuild_testing server/
+
+# Build output and third-party API jars (copy them into libs/ to build, see README)
+/freebuild-worlds-plugin/target/
+/freebuild-worlds-plugin/libs/
+*.bak
+__pycache__/

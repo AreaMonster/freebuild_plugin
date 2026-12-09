@@ -1,0 +1,47 @@
+name: FreebuildWorlds
+version: '${project.version}'
+main: dev.freebuild.worlds.FreebuildWorlds
+api-version: '26.3'
+# STARTUP so the void/flat generators exist before the main (spawn) world loads.
+load: STARTUP
+softdepend: [FastAsyncWorldEdit, WorldEdit, AxiomPaper, PlaceholderAPI]
+description: Per-player creative worlds that load on demand.
+
+commands:
+  island:
+    description: Manage and visit player worlds
+    aliases: [is, plot, p, world]
+    usage: /<command> help
+  museum:
+    description: Visit the old Freebuild world
+  level:
+    description: Show your builder level (or another player's)
+    aliases: [levels, lvl]
+  fbadmin:
+    description: FreebuildWorlds administration
+    aliases: [isadmin]
+    permission: freebuild.admin
+
+permissions:
+  freebuild.island.use:
+    default: true
+  freebuild.island.create:
+    default: true
+  freebuild.island.visit:
+    default: true
+  freebuild.museum:
+    default: true
+  freebuild.admin:
+    description: Admin commands, bypass mode and entering private worlds
+    default: op
+    children:
+      freebuild.admin.worlds: true
+  freebuild.admin.worlds:
+    description: Change settings, flags, members and privacy of any player's world
+    default: op
+  freebuild.admin.spawn:
+    description: Change the spawn's flags, time, weather and spawn point (not part of freebuild.admin)
+    default: op
+  freebuild.admin.museum:
+    description: Change the museum's flags, time, weather and spawn point (not part of freebuild.admin)
+    default: op

@@ -1,0 +1,797 @@
+package dev.freebuild.worlds.gui;
+
+import dev.freebuild.worlds.FreebuildWorlds;
+import dev.freebuild.worlds.island.Flag;
+import dev.freebuild.worlds.island.Island;
+import dev.freebuild.worlds.island.IslandType;
+import dev.freebuild.worlds.util.Msg;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.inventory.ItemStack;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+
+import static dev.freebuild.worlds.util.Msg.esc;
+
+/**
+ * All chest menus of /is. Every menu has the same frame: a dark bar on top (with an info item in the
+ * middle) and at the bottom (back on the left, close on the right), buttons in between.
+ */
+public final class Menus {
+
+    private static final long WEEK = 7L * 24 * 3600 * 1000;
+
+    public enum Sort {
+        POPULAR("Most visited", Comparator.comparingInt(Island::visits).reversed()),
+        TRENDING("Trending (7 days)", Comparator.<Island>comparingInt(i -> i.visitsSince(WEEK)).reversed()
+                .thenComparing(Comparator.<Island>comparingInt(Island::visits).reversed())),
+        LIKES("Most liked", Comparator.<Island>comparingInt(i -> i.likes().size()).reversed()
+                .thenComparing(Comparator.<Island>comparingInt(Island::visits).reversed())),
+        ACTIVE("Recently active", Comparator.<Island>comparingLong(i -> i.lastActive()).reversed()),
+        NEWEST("Newest", Comparator.<Island>comparingLong(i -> i.created()).reversed()),
+        NAME("Name", Comparator.comparing(i -> i.name().toLowerCase()));
+
+        final String label;
+        final Comparator<Island> comparator;
+
+        Sort(String label, Comparator<Island> c) { this.label = label; this.comparator = c; }
+        Sort next() { return values()[(ordinal() + 1) % values().length]; }
+        Sort previous() { return values()[(ordinal() + values().length - 1) % values().length]; }
+    }
+
+    public enum Filter {
+        ALL("All worlds"), FEATURED("Featured"), ONLINE("Owner online"), LIKED("Worlds I liked"), MINE("Worlds I build in");
+        final String label;
+        Filter(String label) { this.label = label; }
+        Filter next() { return values()[(ordinal() + 1) % values().length]; }
+        Filter previous() { return values()[(ordinal() + values().length - 1) % values().length]; }
+    }
+
+    private static final long[] TIMES = {Island.TIME_CYCLE, 0, 6000, 12000, 13800, 18000};
+    private static final String[] TIME_NAMES = {"Day/night cycle", "Morning", "Noon", "Sunset", "Dusk", "Midnight"};
+    private static final SimpleDateFormat DATE = new SimpleDateFormat("dd.MM.yyyy");
+    static final String LINE = "<dark_gray><strikethrough>                              </strikethrough>";
+
+    private final FreebuildWorlds plugin;
+    private final ChatPrompt prompt;
+
+    public Menus(FreebuildWorlds plugin, ChatPrompt prompt) {
+        this.plugin = plugin;
+        this.prompt = prompt;
+    }
+
+    // ================================================================== frame helpers
+
+    /** A menu with dark top and bottom bars and a close button bottom-right. */
+    static Menu frame(int rows, String title) {
+        Menu m = new Menu(rows, Msg.item(title));
+        int size = rows * 9;
+        for (int i = 0; i < 9; i++) m.set(i, Items.bar());
+        for (int i = size - 9; i < size; i++) m.set(i, Items.bar());
+        m.set(size - 1, Items.of(Material.BARRIER, "<red>Close"), (pl, c) -> {
+            pl.closeInventory();
+            pl.playSound(pl.getLocation(), Sound.UI_BUTTON_CLICK, 0.3f, 0.8f);
+        });
+        return m;
+    }
+
+    static void back(Menu m, String label, BiConsumer<Player, ClickType> action) {
+        m.set(m.getInventory().getSize() - 9, Items.of(Material.ARROW, "<gray>« " + label), (pl, c) -> {
+            click(pl);
+            action.accept(pl, c);
+        });
+    }
+
+    static void click(Player p) {
+        p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.3f);
+    }
+
+    private static void open(Player p, Menu m) {
+        m.open(p);
+    }
+
+    /** Back from a sub menu: the owner's main menu, or the admin manage menu. */
+    private void back(Player p, Island is) {
+        if (is.isOwner(p.getUniqueId())) main(p);
+        else manage(p, is);
+    }
+
+    // ================================================================== main
+
+    public void main(Player p) {
+        Island is = plugin.store().get(p.getUniqueId());
+        if (is == null) {
+            create(p);
+            return;
+        }
+        Menu m = frame(5, "<dark_gray>✦ Your world");
+        World w = plugin.worlds().loaded(is);
+        List<Player> here = w == null ? List.of() : w.getPlayers();
+
+        // header: you and your world in numbers
+        List<String> stats = new ArrayList<>();
+        stats.add(LINE);
+        stats.add("<gray>World: <white>" + esc(is.name()));
+        stats.add("<gray>Visits: <white>" + is.visits() + " <dark_gray>(" + is.visitsSince(WEEK) + " this week)");
+        stats.add("<gray>Likes: <red>❤ <white>" + is.likes().size());
+        stats.add("<gray>Builders: <white>" + is.members().size());
+        stats.add("<gray>Players here now: <white>" + here.size());
+        stats.add("<gray>Visibility: " + (is.isPrivate() ? "<red>Private" : "<green>Public"));
+        var lv = plugin.levels();
+        stats.add(LINE);
+        stats.add("<gray>Level: " + lv.badge(p.getUniqueId(), false) + " <gray>(" + lv.level(p.getUniqueId()) + ") · <"
+                + lv.tier(p.getUniqueId()).color + ">" + lv.tier(p.getUniqueId()).label);
+        stats.add("<dark_gray>[</dark_gray>" + lv.bar(p.getUniqueId(), false) + "<dark_gray>]</dark_gray> <gray>"
+                + lv.xp(p.getUniqueId()) + "/" + lv.needed(lv.level(p.getUniqueId())) + " XP");
+        stats.add("");
+        stats.add("<yellow>Click: levels, achievements, top builders");
+        ItemStack header = Items.of(Material.PLAYER_HEAD, "<gradient:#5ee7a0:#3fb8ff><bold>" + esc(p.getName()), stats.toArray(String[]::new));
+        m.head(plugin, 4, header, p.getUniqueId(), p.getName());
+        m.set(4, m.getInventory().getItem(4), (pl, c) -> { click(pl); plugin.levelMenus().profile(pl); });
+
+        m.set(10, Items.of(Material.RED_BED, "<green><bold>Go home", "<gray>Teleport to <white>" + esc(is.name())),
+                (pl, c) -> { pl.closeInventory(); plugin.islands().home(pl); });
+        m.set(11, Items.of(Material.COMPASS, "<aqua><bold>Visit worlds",
+                "<gray>Browse, search and sort", "<gray>" + plugin.store().all().size() + " worlds to explore"),
+                (pl, c) -> { click(pl); browse(pl, 0, Sort.TRENDING, Filter.ALL); });
+        m.set(12, Items.of(Material.ENDER_PEARL, "<light_purple><bold>Random world", "<gray>Surprise me!"),
+                (pl, c) -> { pl.closeInventory(); plugin.islands().visitRandom(pl); });
+        m.set(13, info(is));
+        m.set(14, Items.of(Material.PLAYER_HEAD, "<yellow><bold>Members & visitors",
+                "<gray>" + is.members().size() + " builder(s), " + is.banned().size() + " banned",
+                "<gray>Kick or ban players in your world"), (pl, c) -> { click(pl); members(pl, is); });
+        m.set(15, Items.of(Material.COMPARATOR, "<gold><bold>Settings",
+                "<gray>" + Flag.values().length + " flags, time, weather"), (pl, c) -> { click(pl); settings(pl, is); });
+        m.set(16, privacyItem(is), (pl, c) -> {
+            plugin.islands().setPrivate(is, !is.isPrivate());
+            Msg.send(pl, "privacy-now", "state", is.isPrivate() ? "private" : "public");
+            click(pl);
+            main(pl);
+        });
+
+        boolean inOwn = plugin.store().byWorld(p.getWorld()) == is;
+        m.set(19, Items.of(Material.LODESTONE, "<light_purple><bold>Set spawn here",
+                inOwn ? "<gray>Visitors arrive where you stand" : "<red>Stand in your world first"), (pl, c) -> {
+            if (plugin.store().byWorld(pl.getWorld()) != is) { Msg.send(pl, "not-in-own-world"); return; }
+            plugin.islands().setSpawn(is, pl.getLocation());
+            Msg.send(pl, "spawn-set");
+            pl.closeInventory();
+        });
+        m.set(20, Items.of(Material.ITEM_FRAME, "<aqua><bold>Customize", "<gray>Name, description, welcome message, icon"),
+                (pl, c) -> { click(pl); customize(pl, is); });
+        boolean hasNether = plugin.worlds().netherExists(is);
+        m.set(21, Items.of(Material.NETHERRACK, "<#ff6a3d><bold>Your Nether",
+                hasNether ? "<gray>Teleport to your own Nether" : "<gray>Pick a Nether style and create it",
+                "<gray>Nether portals in your world lead there too", "", hasNether ? "<yellow>Click to go" : "<yellow>Click to create"),
+                (pl, c) -> { pl.closeInventory(); plugin.islands().nether(pl); });
+        m.set(38, Items.of(Material.BRICKS, "<yellow><bold>Worlds I build in", "<gray>Worlds where you are a member"),
+                (pl, c) -> { click(pl); browse(pl, 0, Sort.ACTIVE, Filter.MINE); });
+        m.set(42, Items.of(Material.FILLED_MAP, "<aqua><bold>Terrain templates", "<gray>Look at every Overworld and Nether style",
+                "<gray>you can choose from"), (pl, c) -> { click(pl); gallery(pl); });
+        likeButton(m, 22, p);
+        m.set(23, Items.of(Material.BEACON, "<white><bold>Spawn", "<gray>Back to the spawn hub"),
+                (pl, c) -> { pl.closeInventory(); plugin.islands().spawn(pl); });
+        if (plugin.worlds().museumEnabled()) {
+            m.set(24, Items.of(Material.BOOKSHELF, "<gold><bold>Museum", "<gray>Walk through the old Freebuild plot world"),
+                    (pl, c) -> { pl.closeInventory(); plugin.islands().museum(pl); });
+        }
+        m.set(25, Items.of(Material.TNT, "<red><bold>Reset world", "<gray>Delete everything and start over"),
+                (pl, c) -> { click(pl); reset(pl); });
+
+        // row 4: who is in your world right now
+        visitorRow(m, 27, is, p, this::main);
+        adminButton(m, 36, p);
+        open(p, m);
+    }
+
+    /** Heads of the players currently in the world (left-click: kick, shift-click: ban). */
+    private void visitorRow(Menu m, int firstSlot, Island is, Player viewer, java.util.function.Consumer<Player> reopen) {
+        World w = plugin.worlds().loaded(is);
+        if (w == null) return;
+        int slot = firstSlot;
+        for (Player other : w.getPlayers()) {
+            if (slot >= firstSlot + 9) break;
+            if (other.equals(viewer)) continue;
+            boolean builder = is.canBuild(other.getUniqueId());
+            boolean protectedPlayer = is.isOwner(other.getUniqueId()) || plugin.islands().isAdmin(other);
+            ItemStack head = Items.of(Material.PLAYER_HEAD, "<white>" + esc(other.getName()),
+                    builder ? "<green>Builder" : "<gray>Visitor", protectedPlayer ? "<dark_gray>Can't be kicked" : "<yellow>Left-click: kick  ·  Shift-click: ban");
+            m.head(plugin, slot, head, other.getUniqueId(), other.getName());
+            m.set(slot, m.getInventory().getItem(slot), (pl, c) -> {
+                if (protectedPlayer) return;
+                if (c.isShiftClick()) {
+                    plugin.islands().ban(is, other);
+                    Msg.send(pl, "banned", "player", other.getName());
+                } else if (plugin.islands().kick(is, other)) {
+                    Msg.send(pl, "kicked", "player", other.getName());
+                }
+                click(pl);
+                reopen.accept(pl);
+            });
+            slot++;
+        }
+    }
+
+    /** For admins standing in a world they may manage (player world, spawn or museum). */
+    private void adminButton(Menu m, int slot, Player p) {
+        Island here = plugin.islands().manageableHere(p);
+        if (here == null) return;
+        boolean special = plugin.special().isSpecial(here);
+        m.set(slot, Items.glint(Items.of(Material.COMMAND_BLOCK, "<red><bold>⚙ Manage this world <dark_gray>(admin)",
+                "<gray>" + (special ? esc(here.name()) : esc(here.name()) + " by " + esc(here.ownerName())),
+                special ? "<gray>Flags, time, weather, spawn point" : "<gray>Flags, members, privacy, name...",
+                "<yellow>Click to open")), (pl, c) -> { click(pl); manage(pl, here); });
+    }
+
+    /** Admin view of any world: everything the owner could change. */
+    public void manage(Player p, Island is) {
+        if (!plugin.islands().canManage(p, is)) {
+            Msg.send(p, "no-permission");
+            return;
+        }
+        boolean special = plugin.special().isSpecial(is);
+        Menu m = frame(5, "<dark_red>⚙ Manage · " + esc(is.name()));
+        m.set(4, special ? Items.of(Material.BEACON, "<white><bold>" + esc(is.name()), "<gray>Server world",
+                "<dark_gray>Needs " + plugin.special().permission(is)) : info(is));
+        m.set(11, Items.of(Material.COMPARATOR, "<gold><bold>Settings", "<gray>Flags, time, weather"),
+                (pl, c) -> { click(pl); settings(pl, is); });
+        boolean inIt = special ? plugin.special().of(p.getWorld()) == is : plugin.store().byWorld(p.getWorld()) == is;
+        m.set(15, Items.of(Material.LODESTONE, "<light_purple><bold>Set spawn here",
+                inIt ? "<gray>Players arrive where you stand" : "<red>Stand in that world first"), (pl, c) -> {
+            boolean there = special ? plugin.special().of(pl.getWorld()) == is : plugin.store().byWorld(pl.getWorld()) == is;
+            if (!there) { Msg.send(pl, "not-in-own-world"); return; }
+            plugin.islands().setSpawn(is, pl.getLocation());
+            Msg.send(pl, "spawn-set");
+            pl.closeInventory();
+        });
+        if (!special) {
+            m.set(12, Items.of(Material.PLAYER_HEAD, "<yellow><bold>Members & visitors",
+                    "<gray>" + is.members().size() + " builder(s), " + is.banned().size() + " banned"), (pl, c) -> { click(pl); members(pl, is); });
+            m.set(13, Items.of(Material.ITEM_FRAME, "<aqua><bold>Customize", "<gray>Name, description, welcome message, icon"),
+                    (pl, c) -> { click(pl); customize(pl, is); });
+            m.set(14, privacyItem(is), (pl, c) -> {
+                plugin.islands().setPrivate(is, !is.isPrivate());
+                click(pl);
+                manage(pl, is);
+            });
+            m.set(21, Items.of(Material.ENDER_PEARL, "<light_purple><bold>Go there", "<gray>Teleport to this world's spawn"),
+                    (pl, c) -> { pl.closeInventory(); plugin.islands().teleport(pl, is); });
+            if (p.hasPermission("freebuild.admin")) {
+                ItemStack feat = Items.of(Material.NETHER_STAR, is.featured() ? "<gold><bold>★ Featured" : "<gray><bold>Not featured",
+                        "<gray>Featured worlds show first in the browser", "<gray>and on the spawn podium", "<yellow>Click to toggle");
+                m.set(23, is.featured() ? Items.glint(feat) : feat, (pl, c) -> {
+                    is.featured(!is.featured());
+                    plugin.store().save(is);
+                    click(pl);
+                    manage(pl, is);
+                });
+            }
+            visitorRow(m, 27, is, p, pl -> manage(pl, is));
+        }
+        back(m, "Your menu", (pl, c) -> main(pl));
+        open(p, m);
+    }
+
+    /** When standing in someone else's world: a like button for it. */
+    private void likeButton(Menu m, int slot, Player p) {
+        Island here = plugin.store().byWorld(p.getWorld());
+        if (here == null || here.isOwner(p.getUniqueId())) return;
+        boolean liked = here.likes().contains(p.getUniqueId());
+        ItemStack it = Items.of(liked ? Material.RED_DYE : Material.GRAY_DYE,
+                liked ? "<red><bold>❤ You like this world" : "<white><bold>❤ Like this world",
+                "<gray>" + esc(here.name()) + " by " + esc(here.ownerName()),
+                "<gray>" + here.likes().size() + " like(s)", liked ? "<yellow>Click to unlike" : "<yellow>Click to like");
+        m.set(slot, liked ? Items.glint(it) : it, (pl, c) -> {
+            boolean now = plugin.islands().toggleLike(here, pl);
+            pl.playSound(pl.getLocation(), now ? Sound.ENTITY_EXPERIENCE_ORB_PICKUP : Sound.UI_BUTTON_CLICK, 0.6f, 1.4f);
+            if (now) Msg.send(pl, "liked", "name", here.name());
+            main(pl);
+        });
+    }
+
+    private ItemStack info(Island is) {
+        List<String> lore = new ArrayList<>();
+        lore.add(LINE);
+        if (is.description() != null) lore.add("<white>" + esc(is.description()));
+        lore.add("<gray>Owner: <white>" + esc(is.ownerName()));
+        lore.add("<gray>Type: <white>" + is.type().displayName());
+        lore.add("<gray>Visits: <white>" + is.visits() + "  <red>❤ <white>" + is.likes().size());
+        lore.add("<gray>Created: <white>" + DATE.format(new Date(is.created())));
+        if (is.featured()) lore.add("<gold>★ Featured world");
+        if (is.migrated()) lore.add("<dark_gray>Moved from the old plot world (" + is.migratedPlots().size() + " plot(s))");
+        ItemStack it = Items.of(icon(is), "<white><bold>" + esc(is.name()), lore.toArray(String[]::new));
+        return is.featured() ? Items.glint(it) : it;
+    }
+
+    private static Material icon(Island is) {
+        return is.icon() != null && is.icon().isItem() ? is.icon() : Material.NAME_TAG;
+    }
+
+    private ItemStack privacyItem(Island is) {
+        return is.isPrivate()
+                ? Items.of(Material.GRAY_DYE, "<red><bold>Private", "<gray>Only members can visit", "<yellow>Click to make public")
+                : Items.of(Material.LIME_DYE, "<green><bold>Public", "<gray>Everyone can visit", "<yellow>Click to make private");
+    }
+
+    // ================================================================== create / reset
+
+    public void create(Player p) {
+        Menu m = frame(5, "<dark_gray>✦ Create your world");
+        m.set(4, Items.of(Material.WRITABLE_BOOK, "<gradient:#5ee7a0:#3fb8ff><bold>Your own 1000×1000 world",
+                LINE, "<gray>Build anything, use <aqua>WorldEdit</aqua> and <aqua>Axiom</aqua>,",
+                "<gray>invite friends, make it public or private.", "<gray>Pick a starting terrain below:"));
+        typeButtons(m, (pl, type) -> {
+            if (type == IslandType.NORMAL) {
+                templatePicker(pl, dev.freebuild.worlds.world.TemplateService.Dim.OVERWORLD, (pp, id) -> { pp.closeInventory(); plugin.islands().create(pp, type, id); }, this::create);
+            } else {
+                pl.closeInventory();
+                plugin.islands().create(pl, type, null);
+            }
+        });
+        m.set(29, Items.of(Material.BEACON, "<white><bold>Spawn", "<gray>Back to the spawn hub"),
+                (pl, c) -> { pl.closeInventory(); plugin.islands().spawn(pl); });
+        m.set(30, Items.of(Material.COMPASS, "<aqua><bold>Look around first", "<gray>Visit other players' worlds"),
+                (pl, c) -> { click(pl); browse(pl, 0, Sort.TRENDING, Filter.ALL); });
+        m.set(32, Items.of(Material.ENDER_PEARL, "<light_purple><bold>Random world"),
+                (pl, c) -> { pl.closeInventory(); plugin.islands().visitRandom(pl); });
+        if (plugin.worlds().museumEnabled()) {
+            m.set(33, Items.of(Material.BOOKSHELF, "<gold><bold>Museum", "<gray>The old plot world"),
+                    (pl, c) -> { pl.closeInventory(); plugin.islands().museum(pl); });
+        }
+        adminButton(m, 36, p);
+        open(p, m);
+    }
+
+    private void reset(Player p) {
+        Menu m = frame(4, "<dark_red>Reset · choose a new start");
+        m.set(4, Items.of(Material.TNT, "<red><bold>Start over", LINE, "<gray>Your world is deleted and created", "<gray>again with the terrain you pick."));
+        typeButtons(m, (pl, type) -> {
+            if (type == IslandType.NORMAL) {
+                templatePicker(pl, dev.freebuild.worlds.world.TemplateService.Dim.OVERWORLD, (pp, id) -> confirmReset(pp, type, id), this::reset);
+            } else {
+                confirmReset(pl, type, null);
+            }
+        });
+        Island own = plugin.store().get(p.getUniqueId());
+        if (own != null && plugin.worlds().netherExists(own)) {
+            m.set(22, Items.of(Material.NETHERRACK, "<#ff6a3d><bold>Reset only the Nether",
+                    "<gray>Delete your Nether and pick a new style.", "<gray>Your main world stays as it is."),
+                    (pl, c) -> templatePicker(pl, dev.freebuild.worlds.world.TemplateService.Dim.NETHER, this::confirmNetherReset, this::reset));
+        }
+        back(m, "Back", (pl, c) -> main(pl));
+        open(p, m);
+    }
+
+    private void typeButtons(Menu m, BiConsumer<Player, IslandType> onPick) {
+        int[] slots = {11, 13, 15};
+        IslandType[] types = IslandType.values();
+        for (int i = 0; i < types.length; i++) {
+            IslandType t = types[i];
+            boolean available = t != IslandType.NORMAL || plugin.templates().has(dev.freebuild.worlds.world.TemplateService.Dim.OVERWORLD);
+            m.set(slots[i], Items.of(available ? t.icon() : Material.BARRIER, "<green><bold>" + t.displayName(),
+                    LINE, "<gray>" + t.description(), "", available ? "<yellow>Click to choose" : "<red>Not set up yet"),
+                    (pl, c) -> { if (available) onPick.accept(pl, t); });
+        }
+    }
+
+    private void confirmReset(Player p, IslandType type, String template) {
+        Menu m = frame(3, "<dark_red>Really reset your world?");
+        var t = template == null ? null : plugin.templates().get(dev.freebuild.worlds.world.TemplateService.Dim.OVERWORLD, template);
+        m.set(11, Items.of(Material.LIME_CONCRETE, "<red><bold>Yes, delete everything",
+                "<gray>New type: <white>" + type.displayName() + (t != null ? " · " + esc(t.name()) : ""),
+                "<gray>Your Nether is deleted too.", "<red>This cannot be undone!"), (pl, c) -> {
+            pl.closeInventory();
+            plugin.islands().reset(pl, type, template);
+        });
+        m.set(15, Items.of(Material.RED_CONCRETE, "<green><bold>No, keep my world"), (pl, c) -> { click(pl); main(pl); });
+        open(p, m);
+    }
+
+    private void confirmNetherReset(Player p, String template) {
+        Menu m = frame(3, "<dark_red>Really reset your Nether?");
+        var t = plugin.templates().get(dev.freebuild.worlds.world.TemplateService.Dim.NETHER, template);
+        m.set(11, Items.of(Material.LIME_CONCRETE, "<red><bold>Yes, delete my Nether",
+                "<gray>New style: <white>" + (t != null ? esc(t.name()) : template), "<red>This cannot be undone!"), (pl, c) -> {
+            pl.closeInventory();
+            plugin.islands().resetNether(pl, template);
+        });
+        m.set(15, Items.of(Material.RED_CONCRETE, "<green><bold>No, keep it"), (pl, c) -> { click(pl); main(pl); });
+        open(p, m);
+    }
+
+    // ================================================================== templates
+
+    /**
+     * Pick a template of one dimension. Left-click chooses, right-click opens a read-only preview.
+     * {@code back} is where the back button goes.
+     */
+    public void templatePicker(Player p, dev.freebuild.worlds.world.TemplateService.Dim dim, BiConsumer<Player, String> onPick, java.util.function.Consumer<Player> back) {
+        var templates = plugin.templates().list(dim);
+        boolean nether = dim == dev.freebuild.worlds.world.TemplateService.Dim.NETHER;
+        Menu m = frame(5, nether ? "<dark_gray>✦ Choose your Nether" : "<dark_gray>✦ Choose your terrain");
+        m.set(4, Items.of(nether ? Material.NETHERRACK : Material.GRASS_BLOCK, nether ? "<#ff6a3d><bold>Nether styles" : "<green><bold>Terrain styles",
+                LINE, "<gray>Every world is a copy of one of these.", "<yellow>Left-click: <gray>choose", "<yellow>Right-click: <gray>walk through a preview first"));
+        int[] slots = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34};
+        for (int i = 0; i < templates.size() && i < slots.length; i++) {
+            var t = templates.get(i);
+            m.set(slots[i], Items.of(t.icon(), (nether ? "<#ff6a3d><bold>" : "<green><bold>") + esc(t.name()),
+                    "<gray>" + esc(t.description()), LINE,
+                    "<gray>Biome: <white>" + (t.biome() == null ? "mixed" : t.biome().replace('_', ' ')),
+                    "", "<yellow>Left-click: <white>choose this", "<yellow>Right-click: <white>preview"), (pl, c) -> {
+                click(pl);
+                if (c.isRightClick()) {
+                    pl.closeInventory();
+                    plugin.templates().preview(pl, t);
+                } else {
+                    onPick.accept(pl, t.id());
+                }
+            });
+        }
+        if (templates.isEmpty()) {
+            m.set(22, Items.of(Material.BARRIER, "<red><bold>No templates yet", "<gray>An admin has to run", "<white>/fbadmin template presets"));
+        }
+        back(m, "Back", (pl, c) -> back.accept(pl));
+        open(p, m);
+    }
+
+    /** Every template of both dimensions, to look at (right/left-click: preview). */
+    public void gallery(Player p) {
+        Menu m = frame(5, "<dark_gray>✦ Terrain templates");
+        m.set(4, Items.of(Material.FILLED_MAP, "<aqua><bold>Terrain templates", LINE,
+                "<gray>Click a style to walk through a preview.", "<gray>Pick one when you create or reset",
+                "<gray>your world or your Nether."));
+        int slot = 10;
+        for (var t : plugin.templates().list(dev.freebuild.worlds.world.TemplateService.Dim.OVERWORLD)) {
+            if (slot > 16) break;
+            m.set(slot++, Items.of(t.icon(), "<green><bold>" + esc(t.name()), "<gray>" + esc(t.description()), "", "<yellow>Click to preview"),
+                    (pl, c) -> { pl.closeInventory(); plugin.templates().preview(pl, t); });
+        }
+        slot = 28;
+        for (var t : plugin.templates().list(dev.freebuild.worlds.world.TemplateService.Dim.NETHER)) {
+            if (slot > 34) break;
+            m.set(slot++, Items.of(t.icon(), "<#ff6a3d><bold>" + esc(t.name()), "<gray>" + esc(t.description()), "", "<yellow>Click to preview"),
+                    (pl, c) -> { pl.closeInventory(); plugin.templates().preview(pl, t); });
+        }
+        m.set(19, Items.of(Material.GRASS_BLOCK, "<green><bold>Overworld ↑"));
+        m.set(37, Items.of(Material.NETHERRACK, "<#ff6a3d><bold>Nether ↑"));
+        back(m, "Your menu", (pl, c) -> main(pl));
+        open(p, m);
+    }
+
+    // ================================================================== browse
+
+    public void browse(Player p, int page, Sort sort, Filter filter) {
+        browse(p, page, sort, filter, null);
+    }
+
+    /** True if the world's name, owner or description contains the search text. */
+    public static boolean matches(Island i, String query) {
+        if (query == null || query.isBlank()) return true;
+        String q = query.toLowerCase(java.util.Locale.ROOT).trim();
+        return i.name().toLowerCase(java.util.Locale.ROOT).contains(q)
+                || i.ownerName().toLowerCase(java.util.Locale.ROOT).contains(q)
+                || (i.description() != null && i.description().toLowerCase(java.util.Locale.ROOT).contains(q));
+    }
+
+    public void search(Player p) {
+        prompt.ask(p, "<gray>Type a <white>world name, player or word</white> to search for:", (pp, text) -> {
+            if (text == null || text.equals("-")) browse(pp, 0, Sort.TRENDING, Filter.ALL);
+            else browse(pp, 0, Sort.POPULAR, Filter.ALL, text);
+        });
+    }
+
+    public void browse(Player p, int page, Sort sort, Filter filter, String query) {
+        UUID me = p.getUniqueId();
+        String q = query == null || query.isBlank() ? null : query.trim();
+        List<Island> list = plugin.store().all().stream()
+                .filter(i -> plugin.islands().listedFor(p, i))
+                .filter(i -> matches(i, q))
+                .filter(i -> switch (filter) {
+                    case ALL -> true;
+                    case FEATURED -> i.featured();
+                    case ONLINE -> Bukkit.getPlayer(i.owner()) != null;
+                    case LIKED -> i.likes().contains(me);
+                    case MINE -> i.canBuild(me);
+                })
+                .sorted(Comparator.comparing((Island i) -> !i.featured()).thenComparing(sort.comparator))
+                .toList();
+        int pages = Math.max(1, (list.size() + 44) / 45);
+        int pg = Math.max(0, Math.min(page, pages - 1));
+        String heading = q != null ? "\"" + esc(q.length() > 16 ? q.substring(0, 16) + "…" : q) + "\"" : filter.label;
+        Menu m = new Menu(6, Msg.item("<dark_gray>✦ " + heading + " <gray>(" + (pg + 1) + "/" + pages + ")"));
+        if (list.isEmpty()) {
+            m.set(22, Items.of(Material.BARRIER, "<red><bold>No worlds found",
+                    q != null ? "<gray>Nothing matches <white>\"" + esc(q) + "\"" : "<gray>Nothing to show with this filter",
+                    "<yellow>Try another search or filter"));
+        }
+        for (int i = 0; i < 45 && pg * 45 + i < list.size(); i++) {
+            Island is = list.get(pg * 45 + i);
+            World w = plugin.worlds().loaded(is);
+            int here = w == null ? 0 : w.getPlayers().size();
+            boolean online = Bukkit.getPlayer(is.owner()) != null;
+            int week = is.visitsSince(WEEK);
+            List<String> lore = new ArrayList<>();
+            lore.add("<gray>by <white>" + esc(is.ownerName()) + (online ? " <green>● online" : ""));
+            if (is.featured()) lore.add("<gold>★ Featured");
+            lore.add(LINE);
+            if (is.description() != null) lore.add("<white>" + esc(is.description()));
+            lore.add("<gray>" + is.type().displayName() + " · <white>" + is.visits() + "</white> visits · <red>❤</red> <white>" + is.likes().size());
+            if (week > 0) lore.add("<gold>▲ " + week + " visit(s) this week");
+            if (here > 0) lore.add("<aqua>● " + here + " player(s) here now");
+            if (is.isPrivate()) lore.add("<red>Private");
+            lore.add("");
+            lore.add("<yellow>Click to visit");
+            ItemStack item;
+            if (is.icon() != null && is.icon().isItem()) {
+                item = Items.of(is.icon(), "<white><bold>" + esc(is.name()), lore.toArray(String[]::new));
+                if (is.featured()) Items.glint(item);
+                m.set(i, item);
+            } else {
+                item = Items.of(Material.PLAYER_HEAD, "<white><bold>" + esc(is.name()), lore.toArray(String[]::new));
+                if (is.featured()) Items.glint(item);
+                m.head(plugin, i, item, is.owner(), is.ownerName());
+            }
+            m.set(i, m.getInventory().getItem(i), (pl, c) -> { pl.closeInventory(); plugin.islands().teleport(pl, is); });
+        }
+        for (int s = 45; s < 54; s++) m.set(s, Items.bar());
+        if (pg > 0) m.set(45, Items.of(Material.ARROW, "<yellow>« Previous page", "<gray>Page " + pg + " of " + pages),
+                (pl, c) -> { click(pl); browse(pl, pg - 1, sort, filter, q); });
+        ItemStack searchItem = q == null
+                ? Items.of(Material.OAK_SIGN, "<aqua><bold>Search", "<gray>Find worlds by name, owner", "<gray>or description", "<yellow>Click and type in chat")
+                : Items.glint(Items.of(Material.OAK_SIGN, "<aqua><bold>Search: <white>" + esc(q),
+                    "<gray>" + list.size() + " result(s)", "<yellow>Left-click: new search", "<yellow>Right-click: clear"));
+        m.set(46, searchItem, (pl, c) -> {
+            click(pl);
+            if (q != null && c.isRightClick()) browse(pl, 0, sort, filter, null);
+            else search(pl);
+        });
+        m.set(47, cycler(Material.HOPPER, "Sort", sort.label, java.util.Arrays.stream(Sort.values()).map(s -> s.label).toList(), sort.ordinal()),
+                (pl, c) -> { click(pl); browse(pl, 0, c.isRightClick() ? sort.previous() : sort.next(), filter, q); });
+        m.set(48, Items.of(Material.ENDER_PEARL, "<light_purple><bold>Random world"), (pl, c) -> { pl.closeInventory(); plugin.islands().visitRandom(pl); });
+        m.set(49, Items.of(Material.OAK_DOOR, "<gray>« Your menu"), (pl, c) -> { click(pl); main(pl); });
+        m.set(50, Items.of(Material.BARRIER, "<red>Close"), (pl, c) -> pl.closeInventory());
+        m.set(51, cycler(Material.SPYGLASS, "Show", filter.label, java.util.Arrays.stream(Filter.values()).map(f -> f.label).toList(), filter.ordinal()),
+                (pl, c) -> { click(pl); browse(pl, 0, sort, c.isRightClick() ? filter.previous() : filter.next(), q); });
+        if (pg < pages - 1) m.set(53, Items.of(Material.ARROW, "<yellow>Next page »", "<gray>Page " + (pg + 2) + " of " + pages),
+                (pl, c) -> { click(pl); browse(pl, pg + 1, sort, filter, q); });
+        open(p, m);
+    }
+
+    /** A button that cycles through options; the lore lists all of them with the current one marked. */
+    private static ItemStack cycler(Material icon, String what, String current, List<String> options, int index) {
+        List<String> lore = new ArrayList<>();
+        for (int i = 0; i < options.size(); i++) {
+            lore.add(i == index ? "<aqua>▶ <white>" + options.get(i) : "<dark_gray>  " + options.get(i));
+        }
+        lore.add("");
+        lore.add("<yellow>Left-click: next  ·  Right-click: back");
+        return Items.of(icon, "<gold><bold>" + what + ": <white>" + current, lore.toArray(String[]::new));
+    }
+
+    // ================================================================== settings
+
+    public void settings(Player p, Island is) {
+        boolean special = plugin.special().isSpecial(is);
+        Menu m = frame(5, "<dark_gray>⚙ Settings · " + esc(is.name()));
+        m.set(4, Items.of(Material.COMPARATOR, "<gold><bold>World settings", LINE,
+                "<gray>Pick a category to switch flags", "<gray>on and off, or change time and weather."));
+        int[] slots = {11, 13, 15};
+        Flag.Category[] cats = Flag.Category.values();
+        for (int i = 0; i < cats.length; i++) {
+            Flag.Category cat = cats[i];
+            List<String> lore = new ArrayList<>();
+            lore.add("<gray>" + cat.description);
+            lore.add(LINE);
+            for (Flag f : Flag.in(cat)) lore.add((is.flag(f) ? "<green>✔ " : "<red>✘ ") + "<gray>" + f.label);
+            lore.add("");
+            lore.add("<yellow>Click to edit");
+            m.set(slots[i], Items.of(cat.icon, "<gold><bold>" + cat.label, lore.toArray(String[]::new)),
+                    (pl, c) -> { click(pl); flags(pl, is, cat); });
+        }
+        int ti = 0;
+        for (int i = 0; i < TIMES.length; i++) if (TIMES[i] == is.time()) ti = i;
+        int timeIndex = ti;
+        m.set(29, cycler(Material.CLOCK, "Time", TIME_NAMES[timeIndex], List.of(TIME_NAMES), timeIndex), (pl, c) -> {
+            int n = (timeIndex + (c.isRightClick() ? TIMES.length - 1 : 1)) % TIMES.length;
+            is.time(TIMES[n]);
+            changed(is);
+            click(pl);
+            settings(pl, is);
+        });
+        Island.Weather[] weathers = Island.Weather.values();
+        List<String> weatherNames = List.of("Always clear", "Always rain", "Natural");
+        m.set(31, cycler(is.weather() == Island.Weather.RAIN ? Material.WATER_BUCKET : Material.SUNFLOWER, "Weather",
+                weatherNames.get(is.weather().ordinal()), weatherNames, is.weather().ordinal()), (pl, c) -> {
+            int n = (is.weather().ordinal() + (c.isRightClick() ? weathers.length - 1 : 1)) % weathers.length;
+            is.weather(weathers[n]);
+            changed(is);
+            click(pl);
+            settings(pl, is);
+        });
+        if (!special) {
+            m.set(33, privacyItem(is), (pl, c) -> {
+                plugin.islands().setPrivate(is, !is.isPrivate());
+                click(pl);
+                settings(pl, is);
+            });
+        }
+        m.set(40, Items.of(Material.WATER_BUCKET, "<white><bold>Reset flags", "<gray>Put every flag back to its default",
+                "<red>Shift-click to confirm"), (pl, c) -> {
+            if (!c.isShiftClick()) return;
+            is.resetFlags();
+            changed(is);
+            pl.playSound(pl.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.5f, 1.6f);
+            settings(pl, is);
+        });
+        back(m, "Back", (pl, c) -> back(pl, is));
+        open(p, m);
+    }
+
+    /** A category page: every flag as its icon with an on/off switch right below it. */
+    public void flags(Player p, Island is, Flag.Category cat) {
+        List<Flag> flags = Flag.in(cat);
+        Menu m = frame(4, "<dark_gray>⚙ " + cat.label + " · " + esc(is.name()));
+        m.set(4, Items.of(cat.icon, "<gold><bold>" + cat.label, LINE, "<gray>" + cat.description, "",
+                "<gray>Click an icon or its switch to toggle."));
+        int start = Math.max(0, (9 - flags.size()) / 2);
+        for (int i = 0; i < flags.size() && i < 9; i++) {
+            Flag f = flags.get(i);
+            boolean on = is.flag(f);
+            BiConsumer<Player, ClickType> toggle = (pl, c) -> {
+                is.flag(f, !is.flag(f));
+                changed(is);
+                pl.playSound(pl.getLocation(), Sound.BLOCK_LEVER_CLICK, 0.5f, is.flag(f) ? 1.4f : 0.8f);
+                flags(pl, is, cat);
+            };
+            ItemStack icon = Items.of(f.icon, (on ? "<green><bold>" : "<red><bold>") + f.label,
+                    "<gray>" + f.description, "", "<gray>Now: " + Items.onOff(on) + (on == f.def ? " <dark_gray>(default)" : ""),
+                    "<yellow>Click to toggle", "<dark_gray>/is flag " + f.key + " on|off");
+            m.set(9 + start + i, on ? Items.glint(icon) : icon, toggle);
+            ItemStack sw = on
+                    ? Items.of(Material.LIME_STAINED_GLASS_PANE, "<green><bold>✔ On", "<gray>" + f.label, "<yellow>Click to turn off")
+                    : Items.of(Material.RED_STAINED_GLASS_PANE, "<red><bold>✘ Off", "<gray>" + f.label, "<yellow>Click to turn on");
+            m.set(18 + start + i, sw, toggle);
+        }
+        back(m, "Settings", (pl, c) -> settings(pl, is));
+        open(p, m);
+    }
+
+    private void changed(Island is) {
+        plugin.islands().settingsChanged(is);
+    }
+
+    // ================================================================== customize
+
+    public void customize(Player p, Island is) {
+        Menu m = frame(4, "<dark_gray>✎ Customize · " + esc(is.name()));
+        m.set(4, info(is));
+        m.set(10, Items.of(Material.NAME_TAG, "<white><bold>Name", "<gray>Now: <white>" + esc(is.name()), "", "<yellow>Click to change"),
+                (pl, c) -> prompt.ask(pl, "<gray>Type the new <white>name</white> for the world (max 32):", (pp, text) -> {
+                    if (text != null) {
+                        if (text.length() > 32) { Msg.send(pp, "name-too-long"); return; }
+                        is.name(text.equals("-") ? null : text);
+                        plugin.store().save(is);
+                        Msg.send(pp, "renamed", "name", is.name());
+                    }
+                    customize(pp, is);
+                }));
+        m.set(12, Items.of(Material.WRITABLE_BOOK, "<white><bold>Description",
+                "<gray>Shown in the world browser", "<gray>Now: <white>" + (is.description() == null ? "<dark_gray>none" : esc(is.description())),
+                "", "<yellow>Click to change"),
+                (pl, c) -> prompt.ask(pl, "<gray>Type a short <white>description</white> (max 60):", (pp, text) -> {
+                    if (text != null) {
+                        is.description(text.equals("-") ? null : text.substring(0, Math.min(60, text.length())));
+                        plugin.store().save(is);
+                        Msg.send(pp, "setting-changed", "setting", "Description", "value", is.description() == null ? "none" : is.description());
+                    }
+                    customize(pp, is);
+                }));
+        m.set(14, Items.of(Material.OAK_SIGN, "<white><bold>Welcome message",
+                "<gray>Shown as a title when someone arrives", "<gray>Now: <white>" + (is.greeting() == null ? "<dark_gray>none" : esc(is.greeting())),
+                "", "<yellow>Click to change"),
+                (pl, c) -> prompt.ask(pl, "<gray>Type the <white>welcome message</white> visitors see (max 60):", (pp, text) -> {
+                    if (text != null) {
+                        is.greeting(text.equals("-") ? null : text.substring(0, Math.min(60, text.length())));
+                        plugin.store().save(is);
+                        Msg.send(pp, "setting-changed", "setting", "Welcome message", "value", is.greeting() == null ? "none" : is.greeting());
+                    }
+                    customize(pp, is);
+                }));
+        Material held = p.getInventory().getItemInMainHand().getType();
+        m.set(16, Items.of(icon(is), "<white><bold>Icon",
+                "<gray>Shown in the world browser", "",
+                held.isAir() ? "<yellow>Hold an item and click to use it" : "<yellow>Click to use the item in your hand",
+                "<gray>Right-click to go back to the owner's head"), (pl, c) -> {
+            Material h = pl.getInventory().getItemInMainHand().getType();
+            is.icon(c.isRightClick() || h.isAir() ? null : h);
+            plugin.store().save(is);
+            click(pl);
+            customize(pl, is);
+        });
+        back(m, "Back", (pl, c) -> back(pl, is));
+        open(p, m);
+    }
+
+    // ================================================================== members
+
+    public void members(Player p, Island is) {
+        Menu m = frame(6, "<dark_gray>☺ Members & visitors · " + esc(is.name()));
+        m.set(4, Items.of(Material.PLAYER_HEAD, "<yellow><bold>Members & visitors", LINE,
+                "<green>Rows 2–3: <gray>builders (shift-click: remove)",
+                "<aqua>Row 4: <gray>players here now (click: kick, shift: ban)",
+                "<red>Row 5: <gray>banned (shift-click: unban)"));
+        int slot = 9;
+        for (UUID u : is.members()) {
+            if (slot >= 27) break;
+            OfflinePlayer op = Bukkit.getOfflinePlayer(u);
+            String name = op.getName() == null ? u.toString().substring(0, 8) : op.getName();
+            ItemStack head = Items.of(Material.PLAYER_HEAD, "<green>" + esc(name),
+                    "<gray>Can build here" + (op.isOnline() ? " <green>● online" : ""), "<red>Shift-click to remove");
+            m.head(plugin, slot, head, u, name);
+            m.set(slot, m.getInventory().getItem(slot), (pl, c) -> {
+                if (!c.isShiftClick()) return;
+                if (plugin.islands().untrust(is, op)) Msg.send(pl, "untrusted", "player", name);
+                click(pl);
+                members(pl, is);
+            });
+            slot++;
+        }
+        visitorRow(m, 27, is, p, pl -> members(pl, is));
+        slot = 36;
+        for (UUID u : is.banned()) {
+            if (slot >= 45) break;
+            OfflinePlayer op = Bukkit.getOfflinePlayer(u);
+            String name = op.getName() == null ? u.toString().substring(0, 8) : op.getName();
+            m.set(slot, Items.of(Material.BARRIER, "<red>" + esc(name), "<gray>Banned from this world", "<yellow>Shift-click to unban"), (pl, c) -> {
+                if (!c.isShiftClick()) return;
+                if (plugin.islands().unban(is, op)) Msg.send(pl, "unbanned", "player", name);
+                click(pl);
+                members(pl, is);
+            });
+            slot++;
+        }
+        m.set(47, Items.of(Material.EMERALD, "<green><bold>Add a builder", "<gray>Click and type a player name"),
+                (pl, c) -> prompt.ask(pl, "<gray>Type the <white>player name</white> who may build here:", (pp, text) -> {
+                    if (text != null) {
+                        String name = text.split(" ")[0];
+                        OfflinePlayer target = Bukkit.getOfflinePlayerIfCached(name);
+                        if (target == null) Msg.send(pp, "unknown-player", "player", name);
+                        else if (target.getUniqueId().equals(is.owner())) Msg.send(pp, "cannot-self");
+                        else if (plugin.islands().trust(is, target)) Msg.send(pp, "trusted", "player", name);
+                        else Msg.send(pp, "already-member", "player", name);
+                    }
+                    members(pp, is);
+                }));
+        m.set(49, Items.of(Material.WRITABLE_BOOK, "<yellow><bold>Commands",
+                "<white>/is trust <name> <gray>- may build", "<white>/is ban <name> <gray>- may not visit",
+                "<white>/is kick <name> <gray>- send to spawn"));
+        m.set(51, Items.of(Material.IRON_BARS, "<red><bold>Ban a player", "<gray>Click and type a player name",
+                "<gray>They can't visit and are sent to spawn"),
+                (pl, c) -> prompt.ask(pl, "<gray>Type the <white>player name</white> to ban from this world:", (pp, text) -> {
+                    if (text != null) {
+                        String name = text.split(" ")[0];
+                        OfflinePlayer target = Bukkit.getOfflinePlayerIfCached(name);
+                        if (target == null) Msg.send(pp, "unknown-player", "player", name);
+                        else if (target.getUniqueId().equals(is.owner())) Msg.send(pp, "cannot-self");
+                        else {
+                            plugin.islands().ban(is, target);
+                            Msg.send(pp, "banned", "player", name);
+                        }
+                    }
+                    members(pp, is);
+                }));
+        back(m, "Back", (pl, c) -> back(pl, is));
+        open(p, m);
+    }
+}
