@@ -35,13 +35,23 @@ public final class AdminCommand implements TabExecutor {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        // moderators with only freebuild.admin.reports may use the report queue
+        boolean reports = args.length > 0 && args[0].equalsIgnoreCase("reports");
+        if (!sender.hasPermission("freebuild.admin") && !(reports && sender.hasPermission(dev.freebuild.worlds.island.Reports.PERMISSION))) {
+            Msg.send(sender, "no-permission");
+            return true;
+        }
         if (args.length == 0) {
             say(sender, """
                     /fbadmin info - loaded worlds and stats
                     /fbadmin tp <player> - enter any world (ignores privacy)
                     /fbadmin bypass - build anywhere
                     /fbadmin unload <player|all> - unload worlds now
-                    /fbadmin delete <player> confirm - delete a world for good
+                    /fbadmin delete <player> confirm - delete a world (goes to the recycle bin)
+                    /fbadmin trash [player] - recycle bin: reset/deleted worlds (GUI)
+                    /fbadmin restore <player> [n] - put back the n-th newest bin entry (default 1)
+                    /fbadmin reports [list|close <id>] - reported worlds (GUI)
+                    /fbadmin spotlight [list|rotate] - weekly spotlight worlds
                     /fbadmin template list|presets|generate|delete - terrain templates (overworld and nether)
                     /fbadmin nether <player> [template] - load/create someone's Nether
                     /fbadmin buildspawn - (re)generate the spawn hub (replaces everything within 110 blocks of 0,0!)
@@ -93,16 +103,78 @@ public final class AdminCommand implements TabExecutor {
             }
             case "delete" -> {
                 if (args.length < 3 || !args[2].equalsIgnoreCase("confirm")) {
-                    say(sender, "This permanently deletes the world. /fbadmin delete <player> confirm");
+                    say(sender, plugin.trash().enabled()
+                            ? "This deletes the world (kept " + plugin.trash().keepDays() + " days in the recycle bin). /fbadmin delete <player> confirm"
+                            : "This permanently deletes the world (recycle bin is off). /fbadmin delete <player> confirm");
                     return true;
                 }
                 Island is = byName(args[1]);
                 if (is == null) { say(sender, "No world for " + args[1]); return true; }
-                plugin.worlds().deleteWorld(is).whenComplete((v, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
+                plugin.trash().discard(is, dev.freebuild.worlds.world.Trash.Kind.WORLD, "deleted by an admin", sender.getName())
+                        .whenComplete((v, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (err != null) { say(sender, "Delete failed: " + err.getMessage()); return; }
                     plugin.store().remove(is);
-                    say(sender, "Deleted the world of " + is.ownerName() + ".");
+                    say(sender, "Deleted the world of " + is.ownerName() + "." + (plugin.trash().enabled()
+                            ? " Undo with /fbadmin restore " + is.ownerName() : ""));
                 }));
+            }
+            case "trash", "bin" -> {
+                java.util.UUID owner = null;
+                if (args.length > 1) {
+                    owner = ownerId(args[1]);
+                    if (owner == null) { say(sender, "Nothing in the recycle bin for " + args[1]); return true; }
+                }
+                if (sender instanceof Player p) { plugin.menus().trash(p, owner, 0); return true; }
+                var list = owner == null ? plugin.trash().all() : plugin.trash().list(owner);
+                say(sender, "Recycle bin (" + list.size() + ", kept " + plugin.trash().keepDays() + " days):");
+                for (var e : list) say(sender, " - " + e.ownerName() + " " + e.kind() + " " + new java.util.Date(e.time()) + " (" + e.reason() + ", by " + e.by() + ")");
+            }
+            case "restore" -> {
+                if (args.length < 2) { say(sender, "/fbadmin restore <player> [n]  (n = 1 for the newest, see /fbadmin trash <player>)"); return true; }
+                java.util.UUID owner = ownerId(args[1]);
+                var list = owner == null ? List.<dev.freebuild.worlds.world.Trash.Entry>of() : plugin.trash().list(owner);
+                int n = 1;
+                if (args.length > 2) {
+                    try { n = Integer.parseInt(args[2]); } catch (NumberFormatException e) { say(sender, "Not a number: " + args[2]); return true; }
+                }
+                if (n < 1 || n > list.size()) { say(sender, "No bin entry #" + n + " for " + args[1] + " (" + list.size() + " entries)."); return true; }
+                var entry = list.get(n - 1);
+                say(sender, "Restoring " + entry.ownerName() + "'s " + (entry.kind() == dev.freebuild.worlds.world.Trash.Kind.NETHER ? "Nether" : "world")
+                        + " from " + new java.util.Date(entry.time()) + "...");
+                plugin.trash().restore(entry, sender.getName()).whenComplete((is, err) ->
+                        say(sender, err != null ? "Restore failed: " + err.getMessage() : "Restored. What they had before is now in the bin."));
+            }
+            case "reports" -> {
+                String act = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+                if (act.equals("close") && args.length > 2) {
+                    try {
+                        var r = plugin.reports().get(Integer.parseInt(args[2].replace("#", "")));
+                        if (r == null) { say(sender, "No report #" + args[2]); return true; }
+                        plugin.reports().close(r, sender.getName());
+                        say(sender, "Closed report #" + r.id + ".");
+                    } catch (NumberFormatException e) {
+                        say(sender, "/fbadmin reports close <id>");
+                    }
+                    return true;
+                }
+                if (sender instanceof Player p && !act.equals("list")) { plugin.menus().reports(p, 0, false); return true; }
+                var open = plugin.reports().open();
+                say(sender, open.size() + " open report(s):");
+                for (var r : open) say(sender, " #" + r.id + " " + r.ownerName + "'s world: " + r.reason + " (by " + r.reporterName + ")");
+            }
+            case "spotlight" -> {
+                var sp = plugin.spotlight();
+                if (args.length > 1 && args[1].equalsIgnoreCase("rotate")) {
+                    var picked = sp.rotate(true);
+                    say(sender, picked.isEmpty() ? "No world qualified (public, active, enough likes/visits, not picked recently)."
+                            : "New spotlight: " + String.join(", ", picked.stream().map(Island::ownerName).toList()));
+                    return true;
+                }
+                say(sender, "Spotlight " + (sp.enabled() ? "on" : "off") + ", next rotation " + new java.util.Date(sp.nextRotation()) + ". Now: "
+                        + String.join(", ", sp.current().stream().map(Island::ownerName).toList()));
+                var cands = sp.candidates();
+                say(sender, "Top candidates: " + String.join(", ", cands.stream().limit(8)
+                        .map(e -> e.getKey().ownerName() + String.format(" (%.0f)", e.getValue())).toList()));
             }
             case "template", "templates" -> {
                 var ts = plugin.templates();
@@ -329,6 +401,15 @@ public final class AdminCommand implements TabExecutor {
         return byName(name);
     }
 
+    /** A player's UUID by world owner name, cached name, or recycle bin entry. */
+    private java.util.UUID ownerId(String name) {
+        Island is = byName(name);
+        if (is != null) return is.owner();
+        for (var e : plugin.trash().all()) if (e.ownerName().equalsIgnoreCase(name)) return e.owner();
+        OfflinePlayer op = Bukkit.getOfflinePlayerIfCached(name);
+        return op == null ? null : op.getUniqueId();
+    }
+
     private Island byName(String name) {
         for (Island is : plugin.store().all()) {
             if (is.ownerName().equalsIgnoreCase(name)) return is;
@@ -339,14 +420,20 @@ public final class AdminCommand implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (!sender.hasPermission("freebuild.admin")) {
+            return args.length == 1 && sender.hasPermission(dev.freebuild.worlds.island.Reports.PERMISSION) ? prefix(List.of("reports"), args[0]) : List.of();
+        }
         if (args.length == 1) {
-            return prefix(List.of("info", "levels", "manage", "flag", "lag", "tp", "bypass", "feature", "create", "load", "unload", "delete", "template", "nether", "buildspawn", "migrate", "probe", "reload"), args[0]);
+            return prefix(List.of("info", "levels", "manage", "flag", "lag", "tp", "bypass", "feature", "trash", "restore", "reports", "spotlight", "create", "load", "unload", "delete", "template", "nether", "buildspawn", "migrate", "probe", "reload"), args[0]);
         }
         if (args.length == 2) {
             return switch (args[0].toLowerCase(Locale.ROOT)) {
                 case "migrate" -> prefix(List.of("dryrun", "run", "stop"), args[1]);
                 case "lag" -> prefix(List.of("freeze", "unfreeze"), args[1]);
                 case "levels" -> prefix(List.of("reset", "set", "give"), args[1]);
+                case "reports" -> prefix(List.of("list", "close"), args[1]);
+                case "spotlight" -> prefix(List.of("list", "rotate"), args[1]);
+                case "trash", "bin", "restore" -> prefix(plugin.trash().all().stream().map(e -> e.ownerName()).distinct().toList(), args[1]);
                 case "manage", "flag" -> {
                     List<String> names = new java.util.ArrayList<>(List.of("spawn", "museum"));
                     plugin.store().all().forEach(i -> names.add(i.ownerName()));

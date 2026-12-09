@@ -56,8 +56,10 @@ public final class SpawnShowcase implements Listener {
     private List<Island> pick(String group) {
         var pub = plugin.store().all().stream().filter(i -> !i.isPrivate());
         if (SpawnBuilder.SHOW_FEATURED.equals(group)) {
-            List<Island> featured = plugin.store().all().stream().filter(i -> !i.isPrivate() && i.featured())
-                    .sorted(Comparator.<Island>comparingInt(i -> i.likes().size()).reversed()).limit(3).toList();
+            // hand-picked first, then this week's spotlight
+            List<Island> featured = plugin.store().all().stream().filter(i -> !i.isPrivate() && i.highlighted())
+                    .sorted(Comparator.comparing((Island i) -> !i.featured())
+                            .thenComparing(Comparator.<Island>comparingInt(i -> i.likes().size()).reversed())).limit(3).toList();
             if (!featured.isEmpty()) return featured;
             return pub.filter(i -> i.visits() > 0 || !i.likes().isEmpty())
                     .sorted(Comparator.<Island>comparingLong(i -> i.lastActive()).reversed()).limit(3).toList();
@@ -68,8 +70,10 @@ public final class SpawnShowcase implements Listener {
                 .limit(3).toList();
     }
 
-    private boolean featuredMode() {
-        return plugin.store().all().stream().anyMatch(i -> !i.isPrivate() && i.featured());
+    private String featuredTitle() {
+        if (plugin.store().all().stream().anyMatch(i -> !i.isPrivate() && i.featured())) return "✦ FEATURED ✦";
+        if (plugin.store().all().stream().anyMatch(i -> !i.isPrivate() && i.spotlight())) return "✦ WEEKLY SPOTLIGHT ✦";
+        return "✦ RECENTLY ACTIVE ✦";
     }
 
     public void refresh() {
@@ -94,9 +98,7 @@ public final class SpawnShowcase implements Listener {
         for (String group : List.of(SpawnBuilder.SHOW_TOP, SpawnBuilder.SHOW_FEATURED)) {
             List<Island> list = pick(group);
             if (SpawnBuilder.SHOW_FEATURED.equals(group) && tagged.get("fb_show_featured_title") instanceof TextDisplay title) {
-                title.text(MM.deserialize(featuredMode()
-                        ? "<bold><#3fb8ff>✦ FEATURED ✦</#3fb8ff></bold>\n<gray>Right-click a pedestal to visit"
-                        : "<bold><#3fb8ff>✦ RECENTLY ACTIVE ✦</#3fb8ff></bold>\n<gray>Right-click a pedestal to visit"));
+                title.text(MM.deserialize("<bold><#3fb8ff>" + featuredTitle() + "</#3fb8ff></bold>\n<gray>Right-click a pedestal to visit"));
             }
             for (int rank = 1; rank <= 3; rank++) {
                 Island is = rank <= list.size() ? list.get(rank - 1) : null;

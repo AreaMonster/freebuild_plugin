@@ -57,6 +57,23 @@ public final class Island {
     private boolean migrated;
     private final List<String> migratedPlots = new ArrayList<>();
 
+    /** When each like was given (likes from before this was tracked have no entry). */
+    private final Map<UUID, Long> likeTimes = new java.util.HashMap<>();
+    /** End of the current weekly spotlight; 0 = not in the spotlight. */
+    private long spotlightUntil;
+    /** Last time the owner or a member was online (for "active worlds"); 0 = unknown. */
+    private long activeSeen;
+    /** Named teleport points, in the order they were made. */
+    private final Map<String, Warp> warps = new java.util.LinkedHashMap<>();
+
+    /** A named teleport point inside the world or its Nether. */
+    public record Warp(String name, boolean nether, double x, double y, double z, float yaw, float pitch, Material icon) {
+        public Location location(World w) { return new Location(w, x, y, z, yaw, pitch); }
+        public static Warp at(String name, Location l, boolean nether, Material icon) {
+            return new Warp(name, nether, l.getX(), l.getY(), l.getZ(), l.getYaw(), l.getPitch(), icon);
+        }
+    }
+
     public Island(UUID owner, String ownerName, IslandType type) {
         this.owner = owner;
         this.ownerName = ownerName;
@@ -130,6 +147,27 @@ public final class Island {
     public boolean featured() { return featured; }
     public void featured(boolean f) { featured = f; }
     public Set<UUID> likes() { return likes; }
+    public void likedAt(UUID u, long t) { if (t <= 0) likeTimes.remove(u); else likeTimes.put(u, t); }
+    /** Likes given within the last {@code ms} milliseconds. */
+    public int likesSince(long ms) {
+        long from = System.currentTimeMillis() - ms;
+        int n = 0;
+        for (var e : likeTimes.entrySet()) if (e.getValue() >= from && likes.contains(e.getKey())) n++;
+        return n;
+    }
+    public long spotlightUntil() { return spotlightUntil; }
+    public void spotlightUntil(long t) { spotlightUntil = t; }
+    /** In this week's spotlight (picked automatically, see Spotlight). */
+    public boolean spotlight() { return spotlightUntil > System.currentTimeMillis(); }
+    /** Featured by the team or in the weekly spotlight. */
+    public boolean highlighted() { return featured || spotlight(); }
+    public long activeSeen() { return activeSeen; }
+    public void activeSeen(long t) { activeSeen = Math.max(activeSeen, t); }
+    public Map<String, Warp> warps() { return warps; }
+    public Warp warp(String name) {
+        for (Warp w : warps.values()) if (w.name().equalsIgnoreCase(name)) return w;
+        return null;
+    }
     public long time() { return time; }
     public void time(long t) { time = t; }
     public Weather weather() { return weather; }
@@ -199,6 +237,16 @@ public final class Island {
         y.set("nether.spawn.yaw", netherYaw); y.set("nether.spawn.pitch", netherPitch);
         y.set("migration.migrated", migrated);
         y.set("migration.plots", migratedPlots);
+        for (var e : likeTimes.entrySet()) y.set("like-times." + e.getKey(), e.getValue());
+        y.set("spotlight-until", spotlightUntil);
+        y.set("active-seen", activeSeen);
+        for (Warp w : warps.values()) {
+            String k = "warps." + w.name();
+            y.set(k + ".nether", w.nether());
+            y.set(k + ".x", w.x()); y.set(k + ".y", w.y()); y.set(k + ".z", w.z());
+            y.set(k + ".yaw", (double) w.yaw()); y.set(k + ".pitch", (double) w.pitch());
+            y.set(k + ".icon", w.icon() == null ? null : w.icon().name());
+        }
         return y;
     }
 
@@ -252,6 +300,24 @@ public final class Island {
         is.netherYaw = (float) y.getDouble("nether.spawn.yaw"); is.netherPitch = (float) y.getDouble("nether.spawn.pitch");
         is.migrated = y.getBoolean("migration.migrated");
         is.migratedPlots.addAll(y.getStringList("migration.plots"));
+        ConfigurationSection lt = y.getConfigurationSection("like-times");
+        if (lt != null) {
+            for (String k : lt.getKeys(false)) {
+                try { is.likeTimes.put(UUID.fromString(k), lt.getLong(k)); } catch (IllegalArgumentException ignored) { }
+            }
+        }
+        is.spotlightUntil = y.getLong("spotlight-until");
+        is.activeSeen = y.getLong("active-seen");
+        ConfigurationSection ws = y.getConfigurationSection("warps");
+        if (ws != null) {
+            for (String k : ws.getKeys(false)) {
+                ConfigurationSection w = ws.getConfigurationSection(k);
+                if (w == null) continue;
+                String wIcon = w.getString("icon");
+                is.warps.put(k.toLowerCase(java.util.Locale.ROOT), new Warp(k, w.getBoolean("nether"), w.getDouble("x"), w.getDouble("y"), w.getDouble("z"),
+                        (float) w.getDouble("yaw"), (float) w.getDouble("pitch"), wIcon == null ? null : Material.matchMaterial(wIcon)));
+            }
+        }
         return is;
     }
 }

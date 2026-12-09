@@ -8,7 +8,7 @@ only loaded while someone is in it, and unloads again after 2 minutes of being e
 |---|---|
 | `current freebuild server/` | Your old server, untouched. |
 | `new freebuild server/` | The revamped server, ready to migrate (see below). |
-| `freebuild-worlds-plugin/` | Plugin source. Build with `mvn package` (needs JDK 25). |
+| `freebuild-worlds-plugin/` | Plugin source. Build with `mvn package` (needs JDK 25). The FAWE, AxiomPaper and PlaceholderAPI jars the build compiles against go in `freebuild-worlds-plugin/libs/` as `fawe.jar`, `axiom.jar` and `placeholderapi.jar` (not in git; copy them from the server's `plugins/`). |
 
 ## What changed in `new freebuild server/`
 
@@ -266,7 +266,11 @@ Paper's own packet limiter, book limits and item validation stay on.
 | `/is home` | Go to your world |
 | `/is visit [player]` | Visit a world. Without a name it opens the browser |
 | `/is search <text>` | Find worlds by name, owner or description. Also a *Search* button in the browser; right-click it to clear |
-| `/is random` | Visit a random world |
+| `/is random` | Visit a random world (prefers active worlds) |
+| `/is warps [player]` | A world's warps: named spots visitors can jump to. Also *right-click* a world in the browser |
+| `/is warp <name>` / `/is warp <player> <name>` | Go to a warp (in the world you're in, your own, or a player's) |
+| `/is setwarp <name>` / `/is delwarp <name>` | Add/move or remove a warp where you stand (main world or Nether, 10 by default, `freebuild.warps.<n>` for more) |
+| `/is report [reason]` | Report the world you're in to the staff. Without a reason it opens a menu with common reasons |
 | `/is like` | Like the world you're standing in (browser can sort by likes) |
 | `/is trust / untrust <player>` | Let someone build |
 | `/is ban / unban / kick <player>` | Manage visitors |
@@ -276,7 +280,7 @@ Paper's own packet limiter, book limits and item validation stay on.
 | `/is icon` | Use the held item as the world's icon in the browser |
 | `/is settings` | Time, weather, privacy and 20 flags, in three categories (see below) |
 | `/is flag <flag> [on\|off]` | Change one flag directly |
-| `/is reset <type> confirm` | Delete the world and start over with a new type |
+| `/is reset <type> confirm` | Start over with a new type. The old world goes to the recycle bin, so staff can restore it for 14 days |
 | `/museum` | Walk through the old plot world |
 
 All menus share one layout: a dark bar on top with an info item, and one at the bottom with Back
@@ -289,8 +293,17 @@ the last 7 days.
 
 The menu also has a *Customize* page (name, description and welcome message typed in chat, icon
 from your hand), a *Random world* button, a like button while you're in someone else's world, and
-a browser that sorts by most visited, most liked, recently active, newest or name. It can filter to
-featured worlds, owners online, worlds you liked, or worlds you build in.
+a browser that sorts by most visited, most liked, recently active, newest or name. By default it
+shows **active worlds** only (owner or a member online in the last 45 days, `browser.active-days`);
+*All worlds* and searching still show everyone, with inactive ones marked. It can also filter to
+featured & spotlight worlds, owners online, worlds you liked, or worlds you build in. The main menu
+has a *Warps* button and, while you're in someone else's world, a *Report this world* button.
+
+**Weekly spotlight.** Every 7 days the best public, active worlds of the last weeks (likes in the
+last 14 days count 5 each, visits in the last 7 days 1 each) are put in the spotlight automatically:
+they go on the spawn's featured podium, to the top of the browser, and everyone online is told.
+A world can't be picked again for 4 rounds. Worlds featured by hand still come first. If nothing
+qualifies it tries again the next day. Settings under `spotlight:` in `config.yml`.
 
 ### World flags
 
@@ -327,7 +340,11 @@ time slider and teleporting into private worlds through Axiom views, `/tp`, `/tp
 | `/fbadmin tp <player>` | Enter any world, private ones too |
 | `/fbadmin bypass` | Toggle building everywhere (spawn, museum, other people's worlds) |
 | `/fbadmin load / unload <player\|all>` | Load or unload worlds by hand |
-| `/fbadmin delete <player> confirm` | Delete a world permanently |
+| `/fbadmin delete <player> confirm` | Delete a world (it goes to the recycle bin first) |
+| `/fbadmin trash [player]` | Recycle bin menu: every reset/deleted world and Nether. Click restores, shift-right deletes for good |
+| `/fbadmin restore <player> [n]` | Restore the newest (or n-th newest) bin entry from the console or chat |
+| `/fbadmin reports [list\|close <id>]` | Report queue: left-click teleports to where it was filed, right-click marks handled, shift-right handles all reports about that world |
+| `/fbadmin spotlight [rotate]` | Current spotlight, next rotation, top candidates; `rotate` picks new ones now |
 | `/fbadmin template list\|presets\|generate\|delete` | Terrain templates (see *Terrain templates and the Nether*) |
 | `/fbadmin nether <player> [template]` | Load or create someone's Nether |
 | `/fbadmin buildspawn` | Regenerate the spawn hub (see warning above) |
@@ -342,7 +359,8 @@ Permissions (all op by default; everything for players is on for everyone:
 
 | Permission | Allows |
 |---|---|
-| `freebuild.admin` | Admin commands, bypass mode, entering private worlds. Includes `freebuild.admin.worlds` |
+| `freebuild.admin` | Admin commands, bypass mode, entering private worlds. Includes `freebuild.admin.worlds` and `.reports` |
+| `freebuild.admin.reports` | Told about new reports (and on join if some are open), `/fbadmin reports`, entering reported (also private) worlds. Give it to moderators on its own |
 | `freebuild.admin.worlds` | Changing any player's world: flags, time, weather, privacy, members, name, spawn point, featured |
 | `freebuild.admin.spawn` | Changing the spawn's flags, time, weather and spawn point. **Not** part of `freebuild.admin` |
 | `freebuild.admin.museum` | The same for the museum. **Not** part of `freebuild.admin` |
@@ -366,6 +384,15 @@ Axiom event check.
 **Placeholders** (PlaceholderAPI): `%freebuild_world_owner%`, `_world_name%`, `_world_visits%`, `_world_likes%`, `_world_description%`,
 `_world_members%`, `_world_privacy%`, `_world_type%`, `%freebuild_role%`, `%freebuild_is_owner%`,
 `%freebuild_has_world%`.
+
+### Recycle bin
+
+Resetting a world, resetting a Nether and `/fbadmin delete` no longer delete anything right away.
+The world folders are moved to `plugins/FreebuildWorlds/trash/<owner-uuid>/<time>/` together with
+the world's settings at that moment, and deleted for good after 14 days (`trash.keep-days`).
+Restoring puts the world back with its settings; if the player made a new world since, that one
+goes into the bin first, so a restore can be undone too. Moving is instant when the bin is on the
+same drive as the server (it is in a normal setup). Worlds in the bin still use disk space.
 
 ### Removing the museum later
 Set `museum.enabled: false` in `plugins/FreebuildWorlds/config.yml`, restart, then delete

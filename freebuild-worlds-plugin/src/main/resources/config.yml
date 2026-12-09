@@ -94,6 +94,33 @@ levels:
   # keep the network MySQL table of the LevelPlaceholders plugin up to date (via /levelsync)
   sync-levelplaceholders: true
 
+# Recycle bin: reset and deleted worlds are moved to plugins/FreebuildWorlds/trash/ instead of being
+# deleted, and staff can restore them (/fbadmin trash, /fbadmin restore <player>) for keep-days days.
+trash:
+  enabled: true
+  keep-days: 14
+
+# World browser: "Active worlds" (the default view) hides worlds whose owner and members haven't been
+# online for this many days. "All worlds" and searching still show everything.
+browser:
+  active-days: 45
+
+# Named teleport points (/is setwarp). Players with freebuild.warps.<n> may have up to n (max 54).
+warps:
+  max: 10
+
+# Weekly spotlight: the best recently liked/visited public, active worlds go on the spawn podium and
+# to the top of the browser automatically. Worlds featured by hand (/fbadmin feature) still come first.
+spotlight:
+  enabled: true
+  interval-days: 7
+  slots: 3
+  # likes in the last 14 days count this much each, visits in the last 7 days count 1
+  like-weight: 5
+  min-score: 3
+  # a world can't be picked again for this many rounds
+  cooldown-rounds: 4
+
 # Terrain templates (natural Overworld worlds and every player's Nether are copies of one).
 # /fbadmin template presets generates the premade ones; /fbadmin template list shows what exists.
 templates:

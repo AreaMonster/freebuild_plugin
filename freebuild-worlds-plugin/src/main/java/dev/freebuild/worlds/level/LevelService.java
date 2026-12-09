@@ -372,7 +372,7 @@ public final class LevelService implements Listener {
             case OPEN_HOUSE, LANDMARK -> own == null ? 0 : own.visits();
             case GETTING_STARTED, DEDICATED, MASTER_CRAFTSMAN -> d.buildMinutes;
             case REGULAR, DEVOTED -> d.bestStreak;
-            case IN_THE_SPOTLIGHT -> own != null && own.featured() ? 1 : 0;
+            case IN_THE_SPOTLIGHT -> own != null && own.highlighted() ? 1 : 0;
         };
         return Math.min(v, a.target);
     }

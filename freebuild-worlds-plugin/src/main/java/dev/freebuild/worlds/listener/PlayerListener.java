@@ -93,6 +93,13 @@ public final class PlayerListener implements Listener {
             plugin.store().save(own);
         }
         plugin.islands().onEnterWorld(p);
+        plugin.islands().markActive(p.getUniqueId());
+        if (p.hasPermission(dev.freebuild.worlds.island.Reports.PERMISSION)) {
+            int open = plugin.reports().open().size();
+            if (open > 0) Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (p.isOnline()) Msg.send(p, "reports-waiting", "count", String.valueOf(open));
+            }, 60L);
+        }
         if (own == null) Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) Msg.send(p, "welcome-new"); }, 40L);
         // a welcome title for players who arrive at spawn (not for those put back into their world)
         boolean firstTime = !p.hasPlayedBefore();
@@ -140,6 +147,7 @@ public final class PlayerListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         remember(e.getPlayer());
+        plugin.islands().markActive(e.getPlayer().getUniqueId());
         plugin.permissions().forget(e.getPlayer());
         // can't schedule tasks while the plugin is shutting down
         if (plugin.isEnabled()) Bukkit.getScheduler().runTaskAsynchronously(plugin, this::save);

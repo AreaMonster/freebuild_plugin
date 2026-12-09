@@ -45,6 +45,9 @@ public final class FreebuildWorlds extends JavaPlugin {
     private SpawnListener spawnListener;
     private SpawnShowcase showcase;
     private dev.freebuild.worlds.guard.LagGuard lagGuard;
+    private dev.freebuild.worlds.world.Trash trash;
+    private dev.freebuild.worlds.island.Reports reports;
+    private dev.freebuild.worlds.island.Spotlight spotlight;
 
     @Override
     public void onEnable() {
@@ -59,6 +62,9 @@ public final class FreebuildWorlds extends JavaPlugin {
         special = new dev.freebuild.worlds.island.SpecialWorlds(this);
         templates = new TemplateService(this);
         islands = new IslandService(this);
+        trash = new dev.freebuild.worlds.world.Trash(this);
+        reports = new dev.freebuild.worlds.island.Reports(this);
+        spotlight = new dev.freebuild.worlds.island.Spotlight(this);
         permissions = new PermissionSync(this);
         ChatPrompt prompt = new ChatPrompt(this);
         menus = new Menus(this, prompt);
@@ -107,6 +113,10 @@ public final class FreebuildWorlds extends JavaPlugin {
         long interval = Math.max(5, getConfig().getLong("unload-check-interval-seconds", 20)) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, () -> worlds.tickUnloads(), interval, interval);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, () -> playerListener.save(), 6000L, 6000L);
+        // "active worlds": remember who of the owners/members is online every 5 minutes
+        Bukkit.getScheduler().runTaskTimer(this, () -> {
+            for (Player p : Bukkit.getOnlinePlayers()) islands.markActive(p.getUniqueId());
+        }, 6000L, 6000L);
     }
 
     private void register(String name, IslandCommand exec) {
@@ -164,6 +174,7 @@ public final class FreebuildWorlds extends JavaPlugin {
         for (Player p : Bukkit.getOnlinePlayers()) islands.onEnterWorld(p);
         registerSpawnCommand();
         fixEssentialsSpawn(false);
+        islands.backfillActivity();
     }
 
     /**
@@ -221,6 +232,7 @@ public final class FreebuildWorlds extends JavaPlugin {
     public void onDisable() {
         if (store != null) store.saveAll();
         if (levels != null) levels.save();
+        if (reports != null) reports.save();
         dev.freebuild.worlds.util.Skins.save();
         if (playerListener != null) {
             for (Player p : Bukkit.getOnlinePlayers()) {
@@ -251,6 +263,9 @@ public final class FreebuildWorlds extends JavaPlugin {
     public dev.freebuild.worlds.guard.LagGuard lagGuard() { return lagGuard; }
 
     public IslandStore store() { return store; }
+    public dev.freebuild.worlds.world.Trash trash() { return trash; }
+    public dev.freebuild.worlds.island.Reports reports() { return reports; }
+    public dev.freebuild.worlds.island.Spotlight spotlight() { return spotlight; }
     public WorldManager worlds() { return worlds; }
     public dev.freebuild.worlds.level.LevelService levels() { return levels; }
     public dev.freebuild.worlds.gui.LevelMenus levelMenus() { return levelMenus; }

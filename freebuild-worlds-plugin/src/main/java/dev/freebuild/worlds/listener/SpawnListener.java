@@ -99,7 +99,7 @@ public final class SpawnListener implements Listener {
                 if (is == null) plugin.menus().create(p);
                 else plugin.islands().teleport(p, is);
             }
-            case "browse" -> plugin.menus().browse(p, 0, Menus.Sort.POPULAR, Menus.Filter.ALL);
+            case "browse" -> plugin.menus().browse(p, 0, Menus.Sort.POPULAR, Menus.Filter.ACTIVE);
             case "featured" -> plugin.menus().browse(p, 0, Menus.Sort.LIKES, Menus.Filter.FEATURED);
             case "random" -> plugin.islands().visitRandom(p);
             case "museum" -> plugin.islands().museum(p);

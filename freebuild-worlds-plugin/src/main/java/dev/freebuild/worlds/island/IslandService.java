@@ -127,7 +127,7 @@ public final class IslandService {
 
     public Entry entry(Player p, Island is) {
         UUID u = p.getUniqueId();
-        if (is.canBuild(u) || isAdmin(p)) return Entry.ALLOWED;
+        if (is.canBuild(u) || isAdmin(p) || p.hasPermission(Reports.PERMISSION)) return Entry.ALLOWED;
         if (is.isBanned(u)) return Entry.BANNED;
         if (is.isPrivate()) return Entry.PRIVATE;
         return Entry.ALLOWED;
@@ -247,7 +247,8 @@ public final class IslandService {
             return;
         }
         if (!busy.add(p.getUniqueId())) return;
-        worlds().deleteWorld(is).whenComplete((v, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
+        plugin.trash().discard(is, dev.freebuild.worlds.world.Trash.Kind.WORLD, "reset to " + type.displayName(), p.getName())
+                .whenComplete((v, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
             busy.remove(p.getUniqueId());
             if (err != null) {
                 Msg.send(p, "create-failed", "reason", err.getMessage());
@@ -258,6 +259,7 @@ public final class IslandService {
             is.generated(false);
             is.migrated(false);
             is.netherTemplate(null);
+            is.warps().clear();
             build(p, is, true);
         }));
     }
@@ -359,11 +361,13 @@ public final class IslandService {
             Msg.send(p, "no-island");
             return;
         }
-        worlds().deleteNether(is).whenComplete((v, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
+        plugin.trash().discard(is, dev.freebuild.worlds.world.Trash.Kind.NETHER, "Nether reset", p.getName())
+                .whenComplete((v, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (err != null) {
                 Msg.send(p, "create-failed", "reason", err.getMessage());
                 return;
             }
+            is.warps().values().removeIf(Island.Warp::nether);
             createNether(p, is, templateId);
         }));
     }
@@ -484,12 +488,139 @@ public final class IslandService {
         }
     }
 
+    // ------------------------------------------------------------------ warps
+
+    /** Letters, digits, - and _, 1 to 16 characters. */
+    public static boolean validWarpName(String name) {
+        return name != null && name.matches("[A-Za-z0-9_-]{1,16}");
+    }
+
+    public int maxWarps(Player p) {
+        if (p.hasPermission("freebuild.admin")) return 54;
+        int max = plugin.getConfig().getInt("warps.max", 10);
+        for (int n = 54; n > max; n--) if (p.hasPermission("freebuild.warps." + n)) return n;
+        return max;
+    }
+
+    public enum WarpResult { OK, REPLACED, BAD_NAME, NOT_HERE, TOO_MANY }
+
+    /** Creates or moves a warp where the player stands (must be in that island's world or Nether). */
+    public WarpResult setWarp(Player p, Island is, String name) {
+        if (!validWarpName(name)) return WarpResult.BAD_NAME;
+        if (store().byWorld(p.getWorld()) != is) return WarpResult.NOT_HERE;
+        Island.Warp old = is.warp(name);
+        if (old == null && is.warps().size() >= maxWarps(p)) return WarpResult.TOO_MANY;
+        org.bukkit.Material icon = old != null ? old.icon() : null;
+        if (old != null) is.warps().remove(old.name().toLowerCase(java.util.Locale.ROOT));
+        is.warps().put(name.toLowerCase(java.util.Locale.ROOT),
+                Island.Warp.at(name, p.getLocation(), WorldManager.isNether(p.getWorld()), icon));
+        store().save(is);
+        return old == null ? WarpResult.OK : WarpResult.REPLACED;
+    }
+
+    public boolean deleteWarp(Island is, String name) {
+        Island.Warp w = is.warp(name);
+        if (w == null) return false;
+        is.warps().remove(w.name().toLowerCase(java.util.Locale.ROOT));
+        store().save(is);
+        return true;
+    }
+
+    /** Teleports to a warp (same access rules and visit counting as the world spawn). */
+    public CompletableFuture<Boolean> teleport(Player p, Island is, Island.Warp warp) {
+        switch (entry(p, is)) {
+            case BANNED -> { Msg.send(p, "is-banned", "owner", is.ownerName()); return CompletableFuture.completedFuture(false); }
+            case PRIVATE -> { Msg.send(p, "is-private", "owner", is.ownerName()); return CompletableFuture.completedFuture(false); }
+            default -> { }
+        }
+        World w;
+        try {
+            if (warp.nether()) {
+                if (!worlds().netherExists(is)) { Msg.send(p, "warp-gone", "warp", warp.name()); return CompletableFuture.completedFuture(false); }
+                w = worlds().loadNether(is);
+            } else {
+                if (worlds().loaded(is) == null) Msg.send(p, "loading", "name", is.name());
+                w = worlds().load(is);
+            }
+        } catch (RuntimeException e) {
+            Msg.send(p, "create-failed", "reason", String.valueOf(e.getMessage()));
+            return CompletableFuture.completedFuture(false);
+        }
+        boolean own = is.canBuild(p.getUniqueId());
+        boolean alreadyThere = store().byWorld(p.getWorld()) == is;
+        return p.teleportAsync(warp.location(w)).thenApply(ok -> {
+            if (!ok) return false;
+            Msg.send(p, "warped", "warp", warp.name(), "name", is.name());
+            if (!own && !alreadyThere) {
+                is.addVisit();
+                plugin.levels().visited(is, p);
+                store().save(is);
+            }
+            return true;
+        });
+    }
+
+    // ------------------------------------------------------------------ activity
+
+    /** Remembers that this player (owner or member) was online, for "active worlds". */
+    public void markActive(UUID player) {
+        long now = System.currentTimeMillis();
+        Island own = store().get(player);
+        if (own != null) { own.activeSeen(now); store().save(own); }
+        for (Island is : store().memberOf(player)) { is.activeSeen(now); store().save(is); }
+    }
+
+    /**
+     * Worlds whose activity is unknown (e.g. right after the migration) get the last time the owner
+     * or a member was seen: Paper's player data or Essentials' logout timestamp.
+     */
+    public void backfillActivity() {
+        java.util.List<Island> unknown = store().all().stream().filter(i -> i.activeSeen() == 0).toList();
+        if (unknown.isEmpty()) return;
+        java.io.File ess = new java.io.File(plugin.getDataFolder().getParentFile(), "Essentials/userdata");
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            java.util.Map<Island, Long> found = new java.util.HashMap<>();
+            for (Island is : unknown) {
+                long t = 0;
+                java.util.Set<UUID> people = new java.util.HashSet<>(is.members());
+                people.add(is.owner());
+                for (UUID u : people) {
+                    try { t = Math.max(t, Bukkit.getOfflinePlayer(u).getLastSeen()); } catch (RuntimeException ignored) { }
+                    java.io.File f = new java.io.File(ess, u + ".yml");
+                    if (f.isFile()) {
+                        var y = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(f);
+                        t = Math.max(t, Math.max(y.getLong("timestamps.logout"), y.getLong("timestamps.login")));
+                    }
+                }
+                if (t > 0) found.put(is, t);
+            }
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                found.forEach((is, t) -> { is.activeSeen(t); store().save(is); });
+                plugin.getLogger().info("Activity: found last-online times for " + found.size() + " of " + unknown.size() + " worlds.");
+            });
+        });
+    }
+
+    /** Days after which a world counts as inactive (hidden in the browser by default). */
+    public int activeDays() {
+        return Math.max(1, plugin.getConfig().getInt("browser.active-days", 45));
+    }
+
+    /** Owner or a member was online recently (or the world is featured / in the spotlight). */
+    public boolean isActive(Island is) {
+        if (is.highlighted()) return true;
+        if (Bukkit.getPlayer(is.owner()) != null) return true;
+        for (UUID m : is.members()) if (Bukkit.getPlayer(m) != null) return true;
+        return System.currentTimeMillis() - is.activeSeen() < activeDays() * 24L * 3600 * 1000;
+    }
+
     // ------------------------------------------------------------------ likes, random, featured
 
     /** Toggles a like; returns the new state. */
     public boolean toggleLike(Island is, Player p) {
         boolean liked = is.likes().add(p.getUniqueId());
         if (!liked) is.likes().remove(p.getUniqueId());
+        is.likedAt(p.getUniqueId(), liked ? System.currentTimeMillis() : 0);
         store().save(is);
         if (liked) plugin.levels().liked(is, p);
         return liked;
@@ -501,6 +632,8 @@ public final class IslandService {
                 .filter(i -> !i.isOwner(p.getUniqueId()) && entry(p, i) == Entry.ALLOWED)
                 .filter(i -> i.migrated() || i.visits() > 0 || !i.likes().isEmpty() || i.lastActive() - i.created() > 600_000)
                 .toList();
+        java.util.List<Island> active = pool.stream().filter(this::isActive).toList();
+        if (!active.isEmpty()) pool = active;
         if (pool.isEmpty()) pool = store().all().stream().filter(i -> !i.isOwner(p.getUniqueId()) && entry(p, i) == Entry.ALLOWED).toList();
         if (pool.isEmpty()) {
             Msg.send(p, "no-random");

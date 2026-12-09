@@ -20,7 +20,6 @@ commands:
   fbadmin:
     description: FreebuildWorlds administration
     aliases: [isadmin]
-    permission: freebuild.admin
 
 permissions:
   freebuild.island.use:
@@ -36,8 +35,12 @@ permissions:
     default: op
     children:
       freebuild.admin.worlds: true
+      freebuild.admin.reports: true
   freebuild.admin.worlds:
     description: Change settings, flags, members and privacy of any player's world
+    default: op
+  freebuild.admin.reports:
+    description: Get told about world reports, use /fbadmin reports and enter reported (also private) worlds
     default: op
   freebuild.admin.spawn:
     description: Change the spawn's flags, time, weather and spawn point (not part of freebuild.admin)

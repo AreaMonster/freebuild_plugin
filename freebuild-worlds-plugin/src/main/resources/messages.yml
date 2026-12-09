@@ -49,6 +49,27 @@ welcome-new: "<prefix><gray>Welcome! Walk through the <#5ee7a0>green gate</#5ee7
 admin-editing: "<prefix><red>[Admin]</red> <gray>Changing <white><name></white>."
 not-for-special: "<prefix><red>That doesn't apply to <white><name></white>. Use <yellow>/is settings</yellow> or <yellow>/is setspawn</yellow> there."
 admin-bypass: "<prefix><gray>Admin bypass: <yellow><state></yellow>"
+warped: "<prefix><gray>Warped to <yellow><warp></yellow> in <white><name></white>."
+warp-set: "<prefix><green>Warp <yellow><warp></yellow> set where you stand."
+warp-moved: "<prefix><green>Warp <yellow><warp></yellow> moved to where you stand."
+warp-deleted: "<prefix><gray>Warp <yellow><warp></yellow> deleted."
+warp-unknown: "<prefix><red>There is no warp called <yellow><warp></yellow>."
+warp-gone: "<prefix><red>The warp <yellow><warp></yellow> was in a Nether that doesn't exist anymore."
+warp-bad-name: "<prefix><red>Warp names use letters, numbers, - and _ (max 16). <yellow>/is setwarp <name>"
+warp-too-many: "<prefix><red>You can have at most <max> warps. Delete one first with <yellow>/is delwarp <name>"
+report-where: "<prefix><red>Stand in the world you want to report, then use <yellow>/is report</yellow>."
+report-sent: "<prefix><green>Thanks! Your report was sent to the staff."
+report-already: "<prefix><gray>You already reported this world. The staff will look at it."
+report-cooldown: "<prefix><red>Please wait a minute before sending another report."
+report-handled: "<prefix><gray>Your report about <white><owner></white>'s world was handled by the staff. Thanks!"
+report-world-gone: "<prefix><red>That world doesn't exist anymore."
+report-staff: "<prefix><red>[Report #<id>]</red> <white><player></white> <gray>reported</gray> <white><owner></white><gray>'s world: <white><reason></white> <click:run_command:'/fbadmin reports'><hover:show_text:'Open the report queue'><yellow>[Open queue]</yellow></hover></click>"
+reports-waiting: "<prefix><red><count> open world report(s).</red> <click:run_command:'/fbadmin reports'><hover:show_text:'Open the report queue'><yellow>[Open queue]</yellow></hover></click>"
+reports-closed: "<prefix><gray>Closed <white><count></white> report(s) about <white><owner></white>'s world."
+restore-started: "<prefix><gray>Restoring <white><owner></white>'s world..."
+restore-done: "<prefix><green>Restored <white><owner></white>'s world. What they had before is in the recycle bin."
+spotlight-announce: "<prefix><#ffb84d>✦ This week's spotlight:</#ffb84d> <white><names></white> <gray>· see them at spawn or with <yellow>/is visit</yellow>"
+spotlight-you: "<prefix><#ffb84d>✦ Your world is in the weekly spotlight!</#ffb84d> <gray>It's on the spawn podium for <days> days."
 no-permission: "<prefix><red>You don't have permission."
 player-only: "Only players can do that."
 help: |-
@@ -61,6 +82,10 @@ help: |-
   <yellow>/is nether</yellow> <gray>- your own Nether (portals in your world lead there too)</gray>
   <yellow>/is templates</yellow> <gray>- look at all terrain styles</gray>
   <yellow>/is random</yellow> <gray>- visit a random world</gray>
+  <yellow>/is warps [player]</yellow> <gray>- named spots of a world</gray>
+  <yellow>/is warp <name></yellow> <gray>or</gray> <yellow>/is warp <player> <name></yellow> <gray>- go to a warp</gray>
+  <yellow>/is setwarp|delwarp <name></yellow> <gray>- add or remove a warp in your world</gray>
+  <yellow>/is report [reason]</yellow> <gray>- report the world you're in to the staff</gray>
   <yellow>/spawn</yellow> <gray>- back to the spawn hub</gray>
   <yellow>/is like</yellow> <gray>- like the world you're in</gray>
   <yellow>/is trust|untrust <player></yellow> <gray>- let someone build</gray>

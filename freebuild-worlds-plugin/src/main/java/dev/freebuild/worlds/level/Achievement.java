@@ -21,7 +21,7 @@ public enum Achievement {
     MASTER_CRAFTSMAN("Master craftsman", "Build for 50 hours", Material.CHISELED_QUARTZ_BLOCK, 3000, 2500),
     REGULAR("Regular", "Play 7 days in a row", Material.CLOCK, 7, 250),
     DEVOTED("Devoted", "Play 30 days in a row", Material.RECOVERY_COMPASS, 30, 1500),
-    IN_THE_SPOTLIGHT("In the spotlight", "Have your world featured by the team", Material.BEACON, 1, 750),
+    IN_THE_SPOTLIGHT("In the spotlight", "Get featured by the team or into the weekly spotlight", Material.BEACON, 1, 750),
     COMMUNITY_PILLAR("Community pillar", "Have 5 builders in your world", Material.PLAYER_HEAD, 5, 300);
 
     public final String title;
