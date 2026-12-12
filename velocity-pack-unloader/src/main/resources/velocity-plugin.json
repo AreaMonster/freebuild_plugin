@@ -1,0 +1,8 @@
+{
+  "id": "packunloader",
+  "name": "PackUnloader",
+  "version": "1.0.0",
+  "description": "Removes a server's resource packs when a player moves to another server",
+  "authors": ["AreaMonster"],
+  "main": "dev.areasurvival.packunloader.PackUnloader"
+}

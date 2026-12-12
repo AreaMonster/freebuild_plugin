@@ -10,6 +10,7 @@ only loaded while someone is in it, and unloads again after 2 minutes of being e
 | `new freebuild server/` | The revamped server, ready to migrate (see below). |
 | `freebuild-worlds-plugin/` | Plugin source. Build with `mvn package` (needs JDK 25). The FAWE, AxiomPaper and PlaceholderAPI jars the build compiles against go in `freebuild-worlds-plugin/libs/` as `fawe.jar`, `axiom.jar` and `placeholderapi.jar` (not in git; copy them from the server's `plugins/`). |
 | `gui-pack/` | Resource pack for the menus: the pack itself (`FreebuildGui/`), outline layers and the artist guide. Made and checked by `tools/gui_pack.py`. |
+| `velocity-pack-unloader/` | PackUnloader, a small plugin for the Velocity proxy. Removes a server's resource packs when a player switches servers, so they don't stay loaded on the rest of the network. No config. Build with `mvn package`. |
 
 ## What changed in `new freebuild server/`
 
