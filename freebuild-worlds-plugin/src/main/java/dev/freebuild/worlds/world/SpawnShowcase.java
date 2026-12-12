@@ -128,8 +128,10 @@ public final class SpawnShowcase implements Listener {
         if (!(b.getState() instanceof Skull skull)) return;
         if (is == null) {
             if (skull.getPlayerProfile() != null) {
-                skull.setPlayerProfile(null);
-                skull.update(true, false);
+                // a skull's profile can't be set to nothing, so place the same head again without one
+                org.bukkit.block.data.BlockData head = b.getBlockData();
+                b.setType(Material.AIR, false);
+                b.setBlockData(head, false);
             }
             return;
         }

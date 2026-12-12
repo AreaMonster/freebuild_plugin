@@ -35,6 +35,9 @@ public final class IslandService {
 
     public boolean isAdmin(Player p) { return p.hasPermission("freebuild.admin"); }
 
+    /** Entering worlds you are banned from is its own permission: being staff alone is not enough. */
+    public boolean bypassesBans(Player p) { return p.hasPermission("freebuild.admin.banbypass"); }
+
     public boolean bypassing(Player p) { return bypass.contains(p.getUniqueId()); }
 
     public boolean toggleBypass(Player p) {
@@ -127,8 +130,9 @@ public final class IslandService {
 
     public Entry entry(Player p, Island is) {
         UUID u = p.getUniqueId();
-        if (is.canBuild(u) || isAdmin(p) || p.hasPermission(Reports.PERMISSION)) return Entry.ALLOWED;
-        if (is.isBanned(u)) return Entry.BANNED;
+        if (is.canBuild(u)) return Entry.ALLOWED;
+        if (is.isBanned(u) && !bypassesBans(p)) return Entry.BANNED;
+        if (isAdmin(p) || p.hasPermission(Reports.PERMISSION)) return Entry.ALLOWED;
         if (is.isPrivate()) return Entry.PRIVATE;
         return Entry.ALLOWED;
     }
@@ -433,7 +437,7 @@ public final class IslandService {
         refreshIfOnline(target);
         Player online = target.getPlayer();
         World w = worlds().loaded(is);
-        if (online != null && w != null && online.getWorld().equals(w) && !isAdmin(online)) {
+        if (online != null && w != null && online.getWorld().equals(w) && entry(online, is) == Entry.BANNED) {
             sendToSpawn(online);
             Msg.send(online, "you-were-kicked", "owner", is.ownerName());
         }

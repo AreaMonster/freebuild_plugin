@@ -46,6 +46,9 @@ permissions:
   freebuild.admin.guipack:
     description: Test and preview the GUI resource pack (/fbadmin guipack), e.g. for the artist
     default: op
+  freebuild.admin.banbypass:
+    description: Enter worlds you are banned from (not part of freebuild.admin)
+    default: op
   freebuild.admin.spawn:
     description: Change the spawn's flags, time, weather and spawn point (not part of freebuild.admin)
     default: op

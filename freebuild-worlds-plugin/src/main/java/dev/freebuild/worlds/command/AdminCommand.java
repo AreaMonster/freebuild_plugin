@@ -93,7 +93,7 @@ public final class AdminCommand implements TabExecutor {
                 if (!(sender instanceof Player p) || args.length < 2) { say(sender, "/fbadmin tp <player>"); return true; }
                 Island is = byName(args[1]);
                 if (is == null) { Msg.send(p, "unknown-player", "player", args[1]); return true; }
-                plugin.islands().teleport(p, is); // admins pass the privacy check
+                plugin.islands().teleport(p, is); // admins pass the privacy check, bans need freebuild.admin.banbypass
             }
             case "bypass" -> {
                 if (!(sender instanceof Player p)) return true;

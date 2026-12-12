@@ -222,7 +222,7 @@ public final class Menus {
             if (slot >= firstSlot + 9) break;
             if (other.equals(viewer)) continue;
             boolean builder = is.canBuild(other.getUniqueId());
-            boolean protectedPlayer = is.isOwner(other.getUniqueId()) || plugin.islands().isAdmin(other);
+            boolean protectedPlayer = is.isOwner(other.getUniqueId()) || plugin.islands().bypassesBans(other);
             ItemStack head = Items.of(Material.PLAYER_HEAD, "<white>" + esc(other.getName()),
                     builder ? "<green>Builder" : "<gray>Visitor", protectedPlayer ? "<dark_gray>Can't be kicked" : "<yellow>Left-click: kick  ·  Shift-click: ban");
             m.head(plugin, slot, head, other.getUniqueId(), other.getName());

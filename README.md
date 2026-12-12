@@ -377,7 +377,7 @@ time slider and teleporting into private worlds through Axiom views, `/tp`, `/tp
 | `/fbadmin info` | Loaded worlds and stats |
 | `/fbadmin manage <player\|spawn\|museum>` | Open the manage menu for any world from anywhere |
 | `/fbadmin flag <player\|spawn\|museum> <flag> [on\|off]` | Set one flag directly (works from the console too) |
-| `/fbadmin tp <player>` | Enter any world, private ones too |
+| `/fbadmin tp <player>` | Enter any world, private ones too (not ones you're banned from, see `freebuild.admin.banbypass`) |
 | `/fbadmin bypass` | Toggle building everywhere (spawn, museum, other people's worlds) |
 | `/fbadmin load / unload <player\|all>` | Load or unload worlds by hand |
 | `/fbadmin delete <player> confirm` | Delete a world (it goes to the recycle bin first) |
@@ -404,6 +404,7 @@ Permissions (all op by default; everything for players is on for everyone:
 | `freebuild.admin.reports` | Told about new reports (and on join if some are open), `/fbadmin reports`, entering reported (also private) worlds. Give it to moderators on its own |
 | `freebuild.admin.worlds` | Changing any player's world: flags, time, weather, privacy, members, name, spawn point, featured |
 | `freebuild.admin.guipack` | Only `/fbadmin guipack`, for the artist. Included in `freebuild.admin` |
+| `freebuild.admin.banbypass` | Entering worlds you're banned from. **Not** part of `freebuild.admin` or `.reports`: without it, staff are kept out by a ban like everyone else |
 | `freebuild.admin.spawn` | Changing the spawn's flags, time, weather and spawn point. **Not** part of `freebuild.admin` |
 | `freebuild.admin.museum` | The same for the museum. **Not** part of `freebuild.admin` |
 
