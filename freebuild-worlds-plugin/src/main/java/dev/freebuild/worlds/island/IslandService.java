@@ -22,6 +22,8 @@ public final class IslandService {
 
     private final FreebuildWorlds plugin;
     private final Set<UUID> bypass = ConcurrentHashMap.newKeySet();
+    /** Players who are in adventure mode because of the world's setting, not by their own choice. */
+    private final Set<UUID> forcedAdventure = ConcurrentHashMap.newKeySet();
     private final Set<UUID> busy = ConcurrentHashMap.newKeySet();
 
     public IslandService(FreebuildWorlds plugin) {
@@ -488,7 +490,7 @@ public final class IslandService {
         World w = worlds().loaded(is);
         if (w != null) {
             worlds().applySettings(w, is);
-            for (Player p : w.getPlayers()) applyGameMode(p);
+            for (Player p : w.getPlayers()) applyGameMode(p, true);
         }
     }
 
@@ -652,25 +654,39 @@ public final class IslandService {
     }
 
     /** Called whenever a player arrives in a world. */
-    public void onEnterWorld(Player p) {
-        applyGameMode(p);
+    public void onEnterWorld(Player p, World from) {
+        // walking through a portal between a world and its own Nether keeps the mode the player chose
+        Island is = store().byWorld(p.getWorld());
+        applyGameMode(p, from != null && is != null && is == store().byWorld(from));
         plugin.permissions().refresh(p);
     }
 
-    /** Creative for builders; visitors get adventure mode if the owner turned that on. */
-    public void applyGameMode(Player p) {
+    /** Whether the owner makes this player play in adventure mode here. */
+    public boolean mustPlayAdventure(Player p) {
+        if (!plugin.getConfig().getBoolean("force-creative", true)) return false;
+        Island is = store().byWorld(p.getWorld());
+        return is != null && is.flag(Flag.VISITOR_ADVENTURE) && !canBuild(p, p.getWorld());
+    }
+
+    /**
+     * Creative for everyone; visitors get adventure mode if the owner turned that on.
+     *
+     * @param keepChosen leave a mode the player picked with /gamemode alone
+     */
+    private void applyGameMode(Player p, boolean keepChosen) {
+        boolean wasForced = forcedAdventure.remove(p.getUniqueId());
         World w = p.getWorld();
         if (!plugin.getConfig().getBoolean("force-creative", true)) return;
         if (p.getGameMode() == GameMode.SPECTATOR) return;
         if (!(worlds().isManaged(w) || w.equals(worlds().spawnWorld()))) return;
-        Island is = store().byWorld(w);
-        boolean adventure = is != null && is.flag(Flag.VISITOR_ADVENTURE) && !canBuild(p, w);
-        if (adventure) {
+        if (mustPlayAdventure(p)) {
+            Island is = store().byWorld(w);
+            forcedAdventure.add(p.getUniqueId());
             if (p.getGameMode() != GameMode.ADVENTURE) p.setGameMode(GameMode.ADVENTURE);
             boolean fly = is.flag(Flag.VISITOR_FLY);
             p.setAllowFlight(fly);
             if (!fly) p.setFlying(false);
-        } else if (p.getGameMode() != GameMode.CREATIVE) {
+        } else if (p.getGameMode() != GameMode.CREATIVE && (wasForced || !keepChosen)) {
             p.setGameMode(GameMode.CREATIVE);
         }
     }

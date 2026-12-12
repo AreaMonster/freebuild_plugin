@@ -6,6 +6,7 @@ import dev.freebuild.worlds.island.IslandService;
 import dev.freebuild.worlds.util.Msg;
 import io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -14,6 +15,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -93,7 +95,7 @@ public final class PlayerListener implements Listener {
             own.ownerName(p.getName());
             plugin.store().save(own);
         }
-        plugin.islands().onEnterWorld(p);
+        plugin.islands().onEnterWorld(p, null);
         plugin.islands().markActive(p.getUniqueId());
         if (p.hasPermission(dev.freebuild.worlds.island.Reports.PERMISSION)) {
             int open = plugin.reports().open().size();
@@ -157,10 +159,21 @@ public final class PlayerListener implements Listener {
 
     @EventHandler
     public void onChangedWorld(PlayerChangedWorldEvent e) {
-        plugin.islands().onEnterWorld(e.getPlayer());
+        plugin.islands().onEnterWorld(e.getPlayer(), e.getFrom());
         Island arrived = plugin.store().byWorld(e.getPlayer().getWorld());
         if (arrived != null) plugin.islands().welcome(e.getPlayer(), arrived);
         plugin.worlds().markUsed(e.getFrom());
+    }
+
+    /** Players may pick their own mode, but not where the owner wants visitors in adventure mode. Staff can. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onGameMode(PlayerGameModeChangeEvent e) {
+        if (e.getNewGameMode() != GameMode.CREATIVE && e.getNewGameMode() != GameMode.SURVIVAL) return;
+        Player p = e.getPlayer();
+        if (p.hasPermission("essentials.gamemode.others") || !plugin.islands().mustPlayAdventure(p)) return;
+        e.setCancelled(true);
+        // a tick later, so it comes after Essentials' own "set game mode" line
+        Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) Msg.send(p, "adventure-only"); });
     }
 
     /** Privacy and bans also apply to /tp, /tpa, /back, Essentials homes and so on. */

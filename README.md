@@ -370,6 +370,12 @@ Owners and members can use **WorldEdit/FAWE and Axiom** anywhere inside their ow
 Visitors can look around but can't change anything. This also covers Axiom edits, the Axiom
 time slider and teleporting into private worlds through Axiom views, `/tp`, `/tpa` and homes.
 
+Everyone can switch their own game mode between **creative, survival and adventure** with Essentials'
+`/gamemode` (`/gmc`, `/gms`, `/gma`). `freebuild.gamemode` gives them just those nodes: no spectator
+and not for other players. Entering another world or logging in puts them back into creative, and in
+worlds with `visitor-adventure` visitors can't leave adventure mode. To take it away from a group, set
+`freebuild.gamemode` to `false` in LuckPerms.
+
 ## For admins
 
 | Command | |
@@ -396,7 +402,7 @@ time slider and teleporting into private worlds through Axiom views, `/tp`, `/tp
 | `/fbadmin reload` | Reload `config.yml`, `messages.yml` and the spawn portals |
 
 Permissions (all op by default; everything for players is on for everyone:
-`freebuild.island.use`, `.create`, `.visit`, `freebuild.museum`):
+`freebuild.island.use`, `.create`, `.visit`, `freebuild.museum`, `freebuild.gamemode`):
 
 | Permission | Allows |
 |---|---|

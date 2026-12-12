@@ -30,6 +30,14 @@ permissions:
     default: true
   freebuild.museum:
     default: true
+  freebuild.gamemode:
+    description: Essentials /gamemode for yourself, only creative, survival and adventure
+    default: true
+    children:
+      essentials.gamemode: true
+      essentials.gamemode.creative: true
+      essentials.gamemode.survival: true
+      essentials.gamemode.adventure: true
   freebuild.admin:
     description: Admin commands, bypass mode and entering private worlds
     default: op

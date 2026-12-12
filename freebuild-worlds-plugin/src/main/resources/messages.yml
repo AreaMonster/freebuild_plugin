@@ -34,6 +34,7 @@ reset-confirm: "<prefix><red>This deletes everything in your world! Type <yellow
 reset-done: "<prefix><green>Your world was reset."
 no-build: "<red>You can't build here."
 no-interact: "<red>You can't use that here."
+adventure-only: "<prefix><red>Visitors have to stay in adventure mode in this world."
 museum-disabled: "<prefix><red>The museum is closed."
 museum-welcome: "<prefix><gray>Welcome to the <gold>Freebuild Museum</gold>, the old plot world. Look, but don't touch!"
 at-spawn: "<prefix><gray>Welcome back to spawn!"

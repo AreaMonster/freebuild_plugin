@@ -21,7 +21,8 @@ flat-surface-y: 62
 # When a player logs back in, put them back where they were (if they may still enter).
 rejoin-last-location: true
 
-# Put players into creative when they enter any of these worlds.
+# Put players into creative when they enter any of these worlds. They can still switch with /gamemode
+# (permission freebuild.gamemode); the next world they go to puts them back into creative.
 force-creative: true
 
 # The spawn world (main world). Generated as a floating hub with portals on first start;

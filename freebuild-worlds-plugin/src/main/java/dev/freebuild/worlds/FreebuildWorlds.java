@@ -174,7 +174,7 @@ public final class FreebuildWorlds extends JavaPlugin {
             marker.createNewFile();
         } catch (IOException ignored) {
         }
-        for (Player p : Bukkit.getOnlinePlayers()) islands.onEnterWorld(p);
+        for (Player p : Bukkit.getOnlinePlayers()) islands.onEnterWorld(p, null);
         registerSpawnCommand();
         fixEssentialsSpawn(false);
         islands.backfillActivity();
