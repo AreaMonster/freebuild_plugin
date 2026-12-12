@@ -35,25 +35,37 @@ only loaded while someone is in it, and unloads again after 2 minutes of being e
 
 ## Going live (cutover)
 
-The copy in `new freebuild server/` was made from the files as they are now. If players keep
-building on the old server, repeat steps 1–2 from the live files at cutover time.
+`new freebuild server/` was made from the live files of 4 December. Everything players did since then
+has to come from the live server again (steps 2–4). Never run the old and the new server at the same
+time: they share the Discord bot, the databases and the ports.
 
-1. Stop the old server. Copy `Freebuild/` → `spawn/`, then move
-   `spawn/dimensions/minecraft/overworld` → `spawn/dimensions/freebuild/museum`.
-   Delete `spawn/session.lock`.
-2. Copy `plugins/PlotSquared/storage.db` → `plugins/FreebuildWorlds/migration/storage.db`.
-3. Start the server. Keep players off it for now (whitelist).
-4. In the console:
+1. Stop the old server and keep a full copy of it. That copy is the way back if anything goes wrong.
+2. **World.** Delete `spawn/` in the new folder first (it is the copy from 4 December). Copy the live
+   `Freebuild/` folder to `spawn/`, then move `spawn/dimensions/minecraft/overworld` to
+   `spawn/dimensions/freebuild/museum` (create `spawn/dimensions/freebuild/`). Delete `spawn/session.lock`.
+3. **Plots.** Copy the live `plugins/PlotSquared/storage.db` to `plugins/FreebuildWorlds/migration/storage.db`.
+4. **Player data.** Copy these from the live server over the ones in the new folder:
+   - `usercache.json`, `ops.json`, `banned-players.json`, `banned-ips.json`, `whitelist.json`
+   - `plugins/Essentials/`: `userdata/`, `usermap.bin`, `uuids.bin` (**not** `spawn.yml`)
+   - `plugins/AdvancedBan/data/` (bans and mutes; delete the folder in the new server first)
+   - `plugins/Skript/variables.csv`
+   - `plugins/ajLeaderboards/cache.mv.db`
+   - `plugins/FancyHolograms/holograms.yml` and `plugins/FancyNpcs/npcs.yml`
+
+   LuckPerms and Plan use MySQL, so there is nothing to copy. If a plugin or config was changed on the
+   live server after 4 December, make the same change in the new folder.
+5. Start the new server and type `whitelist on` in the console, so players stay out for now.
+6. In the console:
    - `fbadmin migrate dryrun`: shows what will happen and changes nothing.
-   - `fbadmin migrate run`: copies every plot into its owner's world. On the test copy this took
-     **21 minutes for all 355 owners and 367 plots, with 0 failures**. You can run `fbadmin migrate stop` and
-     then `run` again later; owners that already have a world are skipped. A per-owner log is
-     written to `plugins/FreebuildWorlds/migration/report.txt`.
-   - `fbadmin template presets`: generates the 7 Overworld and 5 Nether templates once (about
-     10–15 minutes in total). Until this runs, players can't choose *Natural* or create a Nether.
-5. Look over the generated spawn hub and change whatever you like (`/fbadmin bypass` lets admins
+   - `fbadmin migrate run`: copies every plot into its owner's world. On the test PC this took about
+     **21 minutes for all 355 owners and 367 plots, with 0 failures**; a slower host takes longer. You can
+     run `fbadmin migrate stop` and then `run` again later; owners that already have a world are skipped.
+     A per-owner log is written to `plugins/FreebuildWorlds/migration/report.txt`.
+   - The terrain templates are already in `plugins/FreebuildWorlds/templates/`. Only if
+     `fbadmin template list` is empty, run `fbadmin template presets` (10–15 minutes).
+7. Look over the generated spawn hub and change whatever you like (`/fbadmin bypass` lets admins
    build there). Re-create the 2 FancyHolograms that lived in the old `Freebuild` world.
-6. Open the server.
+8. `whitelist off`.
 
 ### How migrated plots look
 - Each owner gets one **Flat** world. Their plot is pasted in the middle with everything copied:

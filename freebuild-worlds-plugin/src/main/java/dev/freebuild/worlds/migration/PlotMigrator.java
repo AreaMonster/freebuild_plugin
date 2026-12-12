@@ -537,7 +537,8 @@ public final class PlotMigrator {
                     if (bx < u.minX() || bx > u.maxX() || bz < u.minZ() || bz > u.maxZ() || by < minY || by > maxY) continue;
                     Location to = new Location(dest, l.getX() + dx, l.getY(), l.getZ() + dz, l.getYaw(), l.getPitch());
                     try {
-                        if (e.copy(to) != null) n++;
+                        boolean ok = e instanceof org.bukkit.entity.Hanging h ? copyHanging(h, dest, dx, dz) : e.copy(to) != null;
+                        if (ok) n++;
                     } catch (RuntimeException ex) {
                         plugin.getLogger().warning("Could not copy " + e.getType() + " at " + bx + "," + by + "," + bz + ": " + ex.getMessage());
                     }
@@ -545,6 +546,28 @@ public final class PlotMigrator {
             }
         }
         return n;
+    }
+
+    /**
+     * Item frames and paintings. Entity#copy leaves out everything about them: direction, item and picture,
+     * so they end up empty, facing down, and fall off. They are rebuilt from their full save data instead.
+     */
+    private static boolean copyHanging(org.bukkit.entity.Hanging h, World dest, int dx, int dz) {
+        Location l = h.getLocation();
+        double ax = l.getX(), ay = l.getY(), az = l.getZ();
+        if (h instanceof org.bukkit.entity.Painting p) {
+            // the entity sits in the centre of the picture; step back to its anchor block for even sizes
+            org.bukkit.util.Vector f = p.getFacing().getDirection();
+            if (p.getArt().getBlockWidth() % 2 == 0) {
+                ax -= f.getZ() * 0.5; // counter-clockwise of the direction it faces
+                az += f.getX() * 0.5;
+            }
+            if (p.getArt().getBlockHeight() % 2 == 0) ay -= 0.5;
+        }
+        // the full save data, unlike Entity#copy, createSnapshot and getAsString
+        byte[] data = Bukkit.getUnsafe().serializeEntity(h, io.papermc.paper.entity.EntitySerializationFlag.FORCE);
+        org.bukkit.entity.Entity copy = Bukkit.getUnsafe().deserializeEntity(data, dest);
+        return copy.spawnAt(new Location(dest, ax + dx, ay, az + dz, l.getYaw(), l.getPitch()));
     }
 
     private CompletableFuture<Void> waitForEntities(List<CompletableFuture<Chunk>> loads, int maxTicks) {
