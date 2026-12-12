@@ -2,6 +2,8 @@ package dev.freebuild.worlds.gui;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
 import dev.freebuild.worlds.util.Skins;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -25,11 +27,15 @@ import java.util.function.BiConsumer;
 /** A chest GUI whose slots run actions when clicked. */
 public final class Menu implements InventoryHolder {
 
-
-    private final Inventory inventory;
+    /** Name in gui-registry.yml, decides the background image of the GUI pack. */
+    private final String id;
+    private final Component title;
+    private Inventory inventory;
     private final Map<Integer, BiConsumer<Player, ClickType>> actions = new HashMap<>();
 
-    public Menu(int rows, Component title) {
+    public Menu(String id, int rows, Component title) {
+        this.id = id;
+        this.title = title;
         this.inventory = Bukkit.createInventory(this, rows * 9, title);
     }
 
@@ -55,24 +61,35 @@ public final class Menu implements InventoryHolder {
         return this;
     }
 
-    public void open(Player p) { p.openInventory(inventory); }
+    public void open(Player p) { open(p, false); }
 
-    /** Puts a player head in the slot; the skin is filled in later if it has to be fetched. */
+    /** {@code forcePack}: show the custom look even if the player doesn't seem to have the pack. */
+    void open(Player p, boolean forcePack) {
+        GuiPack pack = GuiPack.get();
+        if (pack != null && (forcePack || pack.shows(p))) {
+            // the title can't change later, so the dressed menu is a new inventory
+            Inventory dressed = Bukkit.createInventory(this, inventory.getSize(), pack.title(id, title));
+            for (int i = 0; i < inventory.getSize(); i++) dressed.setItem(i, pack.dress(id, inventory.getItem(i)));
+            inventory = dressed;
+        }
+        p.openInventory(inventory);
+    }
+
+    /**
+     * Puts a player head in the slot. If we don't have the skin, the head only gets the player's id
+     * and the viewer's own game loads the skin. Never give an item a profile without textures through
+     * SkullMeta: Paper then asks Mojang right away, for every single head and every change of the item.
+     */
     public void head(Plugin plugin, int slot, ItemStack head, UUID uuid, String name) {
-        SkullMeta meta = (SkullMeta) head.getItemMeta();
-        PlayerProfile now = Skins.now(uuid, name);
-        meta.setPlayerProfile(now);
-        head.setItemMeta(meta);
+        PlayerProfile known = Skins.now(uuid, name);
+        if (known.hasTextures()) {
+            SkullMeta meta = (SkullMeta) head.getItemMeta();
+            meta.setPlayerProfile(known);
+            head.setItemMeta(meta);
+        } else if (!Skins.isBedrock(uuid)) { // Bedrock players have no Mojang skin to load
+            head.setData(DataComponentTypes.PROFILE, ResolvableProfile.resolvableProfile().uuid(uuid).build());
+        }
         inventory.setItem(slot, head);
-        if (now.hasTextures()) return;
-        Skins.fetch(uuid, name, profile -> {
-            ItemStack current = inventory.getItem(slot);
-            if (current == null || !(current.getItemMeta() instanceof SkullMeta sm)) return;
-            if (sm.getPlayerProfile() == null || !uuid.equals(sm.getPlayerProfile().getId())) return;
-            sm.setPlayerProfile(profile);
-            current.setItemMeta(sm);
-            inventory.setItem(slot, current);
-        });
     }
 
     void click(InventoryClickEvent e) {

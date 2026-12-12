@@ -70,6 +70,8 @@ restore-started: "<prefix><gray>Restoring <white><owner></white>'s world..."
 restore-done: "<prefix><green>Restored <white><owner></white>'s world. What they had before is in the recycle bin."
 spotlight-announce: "<prefix><#ffb84d>✦ This week's spotlight:</#ffb84d> <white><names></white> <gray>· see them at spawn or with <yellow>/is visit</yellow>"
 spotlight-you: "<prefix><#ffb84d>✦ Your world is in the weekly spotlight!</#ffb84d> <gray>It's on the spawn podium for <days> days."
+guipack-test-on: "<prefix><green>Pack test mode on.</green> <gray>Menus now use the custom artwork for you. Turn the pack on in <white>Options > Resource Packs</white>; after changing an image press <white>F3 + T</white>."
+guipack-test-off: "<prefix><gray>Pack test mode off."
 no-permission: "<prefix><red>You don't have permission."
 player-only: "Only players can do that."
 help: |-

@@ -121,6 +121,29 @@ spotlight:
   # a world can't be picked again for this many rounds
   cooldown-rounds: 4
 
+# Custom look for the menus: a resource pack with a background per menu and an icon per button.
+# Players without it (declined, Bedrock, older versions) keep the normal item menus.
+# The starter pack and the guide for the artist are in the repository under gui-pack/.
+gui-pack:
+  enabled: false
+  # Direct download link to the zip, e.g. a GitHub release file. /fbadmin guipack shows if it works.
+  url: ""
+  # Optional. Empty = the plugin downloads the zip once and works it out, so a new version at the
+  # same link is picked up on /fbadmin guipack resend or a restart.
+  sha1: ""
+  # true = Java players who decline are disconnected
+  required: false
+  prompt: "<gray>Custom artwork for the <white>Freebuild</white> menus."
+  # Oldest client that can show the icons: 769 = Minecraft 1.21.4
+  min-client-protocol: 769
+  # Not drawn yet? List the names here and they keep the vanilla look (names: the file names in the pack).
+  disabled-backgrounds: []
+  disabled-icons: []
+  # Menus whose title is painted into the background, so the text title is left out.
+  hidden-titles: []
+  # One colour for all titles on top of the artwork. Empty = the normal colours (made for light menus).
+  title-color: "#ffffff"
+
 # Terrain templates (natural Overworld worlds and every player's Nether are copies of one).
 # /fbadmin template presets generates the premade ones; /fbadmin template list shows what exists.
 templates:

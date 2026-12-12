@@ -36,11 +36,15 @@ permissions:
     children:
       freebuild.admin.worlds: true
       freebuild.admin.reports: true
+      freebuild.admin.guipack: true
   freebuild.admin.worlds:
     description: Change settings, flags, members and privacy of any player's world
     default: op
   freebuild.admin.reports:
     description: Get told about world reports, use /fbadmin reports and enter reported (also private) worlds
+    default: op
+  freebuild.admin.guipack:
+    description: Test and preview the GUI resource pack (/fbadmin guipack), e.g. for the artist
     default: op
   freebuild.admin.spawn:
     description: Change the spawn's flags, time, weather and spawn point (not part of freebuild.admin)

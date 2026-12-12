@@ -87,6 +87,7 @@ public final class PlayerListener implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
+        dev.freebuild.worlds.util.Skins.learn(p);
         Island own = plugin.store().get(p.getUniqueId());
         if (own != null && !p.getName().equals(own.ownerName())) {
             own.ownerName(p.getName());

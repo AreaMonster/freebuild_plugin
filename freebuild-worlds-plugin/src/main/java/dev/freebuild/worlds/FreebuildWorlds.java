@@ -48,6 +48,7 @@ public final class FreebuildWorlds extends JavaPlugin {
     private dev.freebuild.worlds.world.Trash trash;
     private dev.freebuild.worlds.island.Reports reports;
     private dev.freebuild.worlds.island.Spotlight spotlight;
+    private dev.freebuild.worlds.gui.GuiPack guiPack;
 
     @Override
     public void onEnable() {
@@ -68,6 +69,7 @@ public final class FreebuildWorlds extends JavaPlugin {
         permissions = new PermissionSync(this);
         ChatPrompt prompt = new ChatPrompt(this);
         menus = new Menus(this, prompt);
+        guiPack = new dev.freebuild.worlds.gui.GuiPack(this);
         migrator = new PlotMigrator(this);
         playerListener = new PlayerListener(this);
 
@@ -76,6 +78,7 @@ public final class FreebuildWorlds extends JavaPlugin {
         pm.registerEvents(playerListener, this);
         pm.registerEvents(new Menu.Listener(), this);
         pm.registerEvents(prompt, this);
+        pm.registerEvents(guiPack, this);
         spawnListener = new SpawnListener(this);
         pm.registerEvents(spawnListener, this);
         pm.registerEvents(new dev.freebuild.worlds.listener.NetherListener(this), this);
@@ -274,5 +277,6 @@ public final class FreebuildWorlds extends JavaPlugin {
     public IslandService islands() { return islands; }
     public PermissionSync permissions() { return permissions; }
     public Menus menus() { return menus; }
+    public dev.freebuild.worlds.gui.GuiPack guiPack() { return guiPack; }
     public PlotMigrator migrator() { return migrator; }
 }

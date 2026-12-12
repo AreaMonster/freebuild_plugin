@@ -1,0 +1,209 @@
+{
+  "providers": [
+    {
+      "type": "space",
+      "advances": {
+        "\uf001": -8,
+        "\uf002": -169
+      }
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/main.png",
+      "ascent": 13,
+      "height": 203,
+      "chars": [
+        "\ue001"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/browse.png",
+      "ascent": 13,
+      "height": 221,
+      "chars": [
+        "\ue002"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/create.png",
+      "ascent": 13,
+      "height": 203,
+      "chars": [
+        "\ue003"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/settings.png",
+      "ascent": 13,
+      "height": 203,
+      "chars": [
+        "\ue004"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/flags_environment.png",
+      "ascent": 13,
+      "height": 185,
+      "chars": [
+        "\ue005"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/flags_physics.png",
+      "ascent": 13,
+      "height": 185,
+      "chars": [
+        "\ue006"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/flags_visitors.png",
+      "ascent": 13,
+      "height": 185,
+      "chars": [
+        "\ue007"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/customize.png",
+      "ascent": 13,
+      "height": 185,
+      "chars": [
+        "\ue008"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/members.png",
+      "ascent": 13,
+      "height": 221,
+      "chars": [
+        "\ue009"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/warps.png",
+      "ascent": 13,
+      "height": 221,
+      "chars": [
+        "\ue00a"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/reset.png",
+      "ascent": 13,
+      "height": 185,
+      "chars": [
+        "\ue00b"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/confirm.png",
+      "ascent": 13,
+      "height": 167,
+      "chars": [
+        "\ue00c"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/templates.png",
+      "ascent": 13,
+      "height": 203,
+      "chars": [
+        "\ue00d"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/templates_nether.png",
+      "ascent": 13,
+      "height": 203,
+      "chars": [
+        "\ue00e"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/gallery.png",
+      "ascent": 13,
+      "height": 203,
+      "chars": [
+        "\ue00f"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/level.png",
+      "ascent": 13,
+      "height": 203,
+      "chars": [
+        "\ue010"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/achievements.png",
+      "ascent": 13,
+      "height": 203,
+      "chars": [
+        "\ue011"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/leaderboard.png",
+      "ascent": 13,
+      "height": 221,
+      "chars": [
+        "\ue012"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/report.png",
+      "ascent": 13,
+      "height": 167,
+      "chars": [
+        "\ue013"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/manage.png",
+      "ascent": 13,
+      "height": 203,
+      "chars": [
+        "\ue014"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/reports.png",
+      "ascent": 13,
+      "height": 221,
+      "chars": [
+        "\ue015"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "freebuild:gui/menu/trash.png",
+      "ascent": 13,
+      "height": 221,
+      "chars": [
+        "\ue016"
+      ]
+    }
+  ]
+}

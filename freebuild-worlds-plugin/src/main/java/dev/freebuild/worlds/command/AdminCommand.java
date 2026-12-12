@@ -1,6 +1,7 @@
 package dev.freebuild.worlds.command;
 
 import dev.freebuild.worlds.FreebuildWorlds;
+import dev.freebuild.worlds.gui.GuiPack;
 import dev.freebuild.worlds.island.Flag;
 import dev.freebuild.worlds.island.Island;
 import dev.freebuild.worlds.island.IslandType;
@@ -33,11 +34,17 @@ public final class AdminCommand implements TabExecutor {
         s.sendMessage(Component.text(text));
     }
 
+    /** Subcommands for people who aren't admins: moderators (reports) and pack artists (guipack). */
+    private static List<String> partial(CommandSender s) {
+        List<String> out = new java.util.ArrayList<>();
+        if (s.hasPermission(dev.freebuild.worlds.island.Reports.PERMISSION)) out.add("reports");
+        if (s.hasPermission(GuiPack.PERMISSION)) out.add("guipack");
+        return out;
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        // moderators with only freebuild.admin.reports may use the report queue
-        boolean reports = args.length > 0 && args[0].equalsIgnoreCase("reports");
-        if (!sender.hasPermission("freebuild.admin") && !(reports && sender.hasPermission(dev.freebuild.worlds.island.Reports.PERMISSION))) {
+        if (!sender.hasPermission("freebuild.admin") && !(args.length > 0 && partial(sender).contains(args[0].toLowerCase(Locale.ROOT)))) {
             Msg.send(sender, "no-permission");
             return true;
         }
@@ -64,6 +71,7 @@ public final class AdminCommand implements TabExecutor {
                     /fbadmin manage <player|spawn|museum> - change any world's settings, members...
                     /fbadmin flag <player|spawn|museum> <flag> [on|off] - set a flag directly
                     /fbadmin lag [freeze|unfreeze <player|world>] - lag guard status
+                    /fbadmin guipack [status|test|preview <menu>|icons|resend] - custom menu artwork
                     /fbadmin reload""");
             return true;
         }
@@ -382,8 +390,10 @@ public final class AdminCommand implements TabExecutor {
                 ws.sort((a, b) -> Double.compare(guard.score(b), guard.score(a)));
                 for (int i = 0; i < Math.min(6, ws.size()); i++) say(sender, " - " + guard.describe(ws.get(i)));
             }
+            case "guipack" -> guiPack(sender, args);
             case "reload" -> {
                 plugin.reloadConfig();
+                plugin.guiPack().reload();
                 Msg.load(plugin);
                 plugin.spawnListener().reload();
                 plugin.lagGuard().reload();
@@ -392,6 +402,35 @@ public final class AdminCommand implements TabExecutor {
             default -> say(sender, "Unknown subcommand. /fbadmin for help.");
         }
         return true;
+    }
+
+    private void guiPack(CommandSender sender, String[] args) {
+        GuiPack pack = plugin.guiPack();
+        String act = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "status";
+        Player p = sender instanceof Player pl ? pl : null;
+        switch (act) {
+            case "status" -> pack.status().forEach(line -> say(sender, line));
+            case "resend" -> {
+                plugin.reloadConfig();
+                pack.reload();
+                say(sender, "Checking the pack again; everyone online gets it if it changed.");
+            }
+            case "test" -> {
+                if (p == null) { Msg.send(sender, "player-only"); return; }
+                Msg.send(p, pack.toggleTest(p) ? "guipack-test-on" : "guipack-test-off");
+            }
+            case "icons" -> {
+                if (p == null) { Msg.send(sender, "player-only"); return; }
+                pack.iconSheet(p, 0);
+            }
+            case "preview" -> {
+                if (p == null) { Msg.send(sender, "player-only"); return; }
+                GuiPack.MenuInfo m = args.length > 2 ? pack.menus().get(args[2].toLowerCase(Locale.ROOT)) : null;
+                if (m == null) say(sender, "/fbadmin guipack preview <" + String.join("|", pack.menus().keySet()) + ">");
+                else pack.preview(p, m);
+            }
+            default -> say(sender, "/fbadmin guipack status | test | preview <menu> | icons | resend");
+        }
     }
 
     /** A player's world, or the spawn/museum settings. */
@@ -421,10 +460,11 @@ public final class AdminCommand implements TabExecutor {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!sender.hasPermission("freebuild.admin")) {
-            return args.length == 1 && sender.hasPermission(dev.freebuild.worlds.island.Reports.PERMISSION) ? prefix(List.of("reports"), args[0]) : List.of();
+            if (args.length == 1) return prefix(partial(sender), args[0]);
+            if (!partial(sender).contains(args[0].toLowerCase(Locale.ROOT))) return List.of();
         }
         if (args.length == 1) {
-            return prefix(List.of("info", "levels", "manage", "flag", "lag", "tp", "bypass", "feature", "trash", "restore", "reports", "spotlight", "create", "load", "unload", "delete", "template", "nether", "buildspawn", "migrate", "probe", "reload"), args[0]);
+            return prefix(List.of("info", "levels", "manage", "flag", "lag", "tp", "bypass", "feature", "trash", "restore", "reports", "spotlight", "guipack", "create", "load", "unload", "delete", "template", "nether", "buildspawn", "migrate", "probe", "reload"), args[0]);
         }
         if (args.length == 2) {
             return switch (args[0].toLowerCase(Locale.ROOT)) {
@@ -433,6 +473,7 @@ public final class AdminCommand implements TabExecutor {
                 case "levels" -> prefix(List.of("reset", "set", "give"), args[1]);
                 case "reports" -> prefix(List.of("list", "close"), args[1]);
                 case "spotlight" -> prefix(List.of("list", "rotate"), args[1]);
+                case "guipack" -> prefix(List.of("status", "test", "preview", "icons", "resend"), args[1]);
                 case "trash", "bin", "restore" -> prefix(plugin.trash().all().stream().map(e -> e.ownerName()).distinct().toList(), args[1]);
                 case "manage", "flag" -> {
                     List<String> names = new java.util.ArrayList<>(List.of("spawn", "museum"));
@@ -444,6 +485,9 @@ public final class AdminCommand implements TabExecutor {
                 case "tp", "load", "unload", "delete", "feature" -> prefix(plugin.store().all().stream().map(Island::ownerName).toList(), args[1]);
                 default -> List.of();
             };
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("guipack") && args[1].equalsIgnoreCase("preview")) {
+            return prefix(List.copyOf(plugin.guiPack().menus().keySet()), args[2]);
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("flag")) {
             return prefix(java.util.Arrays.stream(Flag.values()).map(f -> f.key).toList(), args[2]);

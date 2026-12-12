@@ -47,7 +47,7 @@ public final class LevelMenus {
         LevelService.Data d = lv().get(u);
         Tier tier = Tier.of(d.level());
         Tier next = tier.next();
-        Menu m = Menus.frame(5, "<dark_gray>✦ Level · " + esc(p.getName()));
+        Menu m = Menus.frame("level", 5, "<dark_gray>✦ Level · " + esc(p.getName()));
 
         ItemStack head = Items.of(Material.PLAYER_HEAD, "<" + tier.color + "><bold>" + esc(p.getName()),
                 LINE, "<gray>Level " + lv().badge(u, false) + " <gray>(" + d.level() + ")",
@@ -55,7 +55,7 @@ public final class LevelMenus {
                 "<dark_gray>[</dark_gray>" + lv().bar(u, false) + "<dark_gray>]</dark_gray> <gray>" + d.xp() + "/" + lv().needed(d.level()) + " XP");
         m.head(plugin, 4, head, u, p.getName());
 
-        m.set(10, Items.glint(Items.of(Material.EXPERIENCE_BOTTLE, "<green><bold>Level " + d.level(),
+        m.set(10, Items.glint(Items.of("level", Material.EXPERIENCE_BOTTLE, "<green><bold>Level " + d.level(),
                 LINE,
                 "<gray>Badge: " + lv().badge(u, false),
                 "<gray>Progress: <yellow>" + d.xp() + "</yellow><dark_gray>/</dark_gray><gold>" + lv().needed(d.level()) + " XP",
@@ -72,21 +72,21 @@ public final class LevelMenus {
         tiers.add("");
         tiers.add(next == null ? "<gold>You reached the highest tier!"
                 : "<gray>Next: <" + next.color + ">" + next.label + "</" + next.color + "> <gray>at level <white>" + next.minLevel);
-        m.set(12, Items.of(tier.icon, "<" + tier.color + "><bold>Tier: " + tier.label, tiers.toArray(String[]::new)));
+        m.set(12, Items.of("tier_" + tier.name().toLowerCase(Locale.ROOT), tier.icon, "<" + tier.color + "><bold>Tier: " + tier.label, tiers.toArray(String[]::new)));
 
-        m.set(14, Items.of(Material.CLOCK, "<gold><bold>Login streak: " + d.streak() + " day(s)",
+        m.set(14, Items.of("streak", Material.CLOCK, "<gold><bold>Login streak: " + d.streak() + " day(s)",
                 LINE,
                 "<gray>Today's bonus: <green>+" + lv().dailyBonus(d.streak()) + " XP",
                 "<gray>Tomorrow: <green>+" + lv().dailyBonus(d.streak() + 1) + " XP <gray>(if you come back)",
                 "<gray>The bonus grows for " + lv().config("streak-max-days", 7) + " days in a row."));
 
-        m.set(16, Items.of(Material.BOOK, "<aqua><bold>Statistics",
+        m.set(16, Items.of("statistics", Material.BOOK, "<aqua><bold>Statistics",
                 LINE,
                 "<gray>Time spent building: <white>" + String.format(Locale.ROOT, "%.1f", d.buildMinutes() / 60.0) + " h",
                 "<gray>Worlds explored: <white>" + d.worldsVisited(),
                 "<gray>Achievements: <white>" + achievementsUnlocked(d) + "/" + Achievement.values().length));
 
-        m.set(29, Items.of(Material.KNOWLEDGE_BOOK, "<yellow><bold>How to earn XP",
+        m.set(29, Items.of("xp_help", Material.KNOWLEDGE_BOOK, "<yellow><bold>How to earn XP",
                 LINE,
                 "<green>+" + lv().xpFor("build-minute", 5) + "</green> <gray>every minute you build",
                 "<dark_gray>  (by hand, WorldEdit or Axiom, in your worlds)",
@@ -100,10 +100,10 @@ public final class LevelMenus {
                 "<dark_gray>Placing and breaking blocks over and",
                 "<dark_gray>over doesn't give extra XP."));
 
-        m.set(31, Items.glint(Items.of(Material.NETHER_STAR, "<gold><bold>Achievements",
+        m.set(31, Items.glint(Items.of("achievements", Material.NETHER_STAR, "<gold><bold>Achievements",
                 "<gray>" + achievementsUnlocked(d) + " of " + Achievement.values().length + " unlocked", "", "<yellow>Click to view")),
                 (pl, c) -> { Menus.click(pl); achievements(pl); });
-        m.set(33, Items.of(Material.DIAMOND, "<aqua><bold>Top builders", "<gray>The highest levels on the server", "", "<yellow>Click to view"),
+        m.set(33, Items.of("leaderboard", Material.DIAMOND, "<aqua><bold>Top builders", "<gray>The highest levels on the server", "", "<yellow>Click to view"),
                 (pl, c) -> { Menus.click(pl); leaderboard(pl); });
 
         Menus.back(m, "Your menu", (pl, c) -> plugin.menus().main(pl));
@@ -119,8 +119,8 @@ public final class LevelMenus {
     public void achievements(Player p) {
         UUID u = p.getUniqueId();
         LevelService.Data d = lv().get(u);
-        Menu m = Menus.frame(5, "<dark_gray>✦ Achievements · " + achievementsUnlocked(d) + "/" + Achievement.values().length);
-        m.set(4, Items.of(Material.NETHER_STAR, "<gold><bold>Achievements", LINE,
+        Menu m = Menus.frame("achievements", 5, "<dark_gray>✦ Achievements · " + achievementsUnlocked(d) + "/" + Achievement.values().length);
+        m.set(4, Items.of("achievements", Material.NETHER_STAR, "<gold><bold>Achievements", LINE,
                 "<gray>Each one pays out XP once.", "<gray>Unlocked ones glow."));
         int slot = 9;
         for (Achievement a : Achievement.values()) {
@@ -138,7 +138,7 @@ public final class LevelMenus {
                 lore.add("<red>✘ Not yet");
             }
             lore.add("<gray>Reward: <green>+" + a.xp + " XP");
-            ItemStack it = Items.of(done ? a.icon : Material.GRAY_DYE, (done ? "<gold><bold>" : "<gray><bold>") + a.title, lore.toArray(String[]::new));
+            ItemStack it = Items.of(done ? "achievement_" + a.name().toLowerCase(Locale.ROOT) : "achievement_locked", done ? a.icon : Material.GRAY_DYE, (done ? "<gold><bold>" : "<gray><bold>") + a.title, lore.toArray(String[]::new));
             m.set(slot++, done ? Items.glint(it) : it);
         }
         Menus.back(m, "Level", (pl, c) -> profile(pl));
@@ -148,8 +148,8 @@ public final class LevelMenus {
     // ================================================================== leaderboard
 
     public void leaderboard(Player p) {
-        Menu m = Menus.frame(6, "<dark_gray>✦ Top builders");
-        m.set(4, Items.of(Material.DIAMOND, "<aqua><bold>Top builders", LINE, "<gray>Highest level first, then XP."));
+        Menu m = Menus.frame("leaderboard", 6, "<dark_gray>✦ Top builders");
+        m.set(4, Items.of("leaderboard", Material.DIAMOND, "<aqua><bold>Top builders", LINE, "<gray>Highest level first, then XP."));
         List<Map.Entry<UUID, LevelService.Data>> top = lv().top(36);
         int slot = 9;
         int rank = 1;
@@ -168,7 +168,7 @@ public final class LevelMenus {
             rank++;
         }
         if (top.isEmpty()) {
-            m.set(22, Items.of(Material.BARRIER, "<gray>Nobody has earned XP yet", "<gray>Be the first!"));
+            m.set(22, Items.of("empty", Material.BARRIER, "<gray>Nobody has earned XP yet", "<gray>Be the first!"));
         }
         Menus.back(m, "Level", (pl, c) -> profile(pl));
         m.open(p);

@@ -9,6 +9,7 @@ only loaded while someone is in it, and unloads again after 2 minutes of being e
 | `current freebuild server/` | Your old server, untouched. |
 | `new freebuild server/` | The revamped server, ready to migrate (see below). |
 | `freebuild-worlds-plugin/` | Plugin source. Build with `mvn package` (needs JDK 25). The FAWE, AxiomPaper and PlaceholderAPI jars the build compiles against go in `freebuild-worlds-plugin/libs/` as `fawe.jar`, `axiom.jar` and `placeholderapi.jar` (not in git; copy them from the server's `plugins/`). |
+| `gui-pack/` | Resource pack for the menus: the pack itself (`FreebuildGui/`), outline layers and the artist guide. Made and checked by `tools/gui_pack.py`. |
 
 ## What changed in `new freebuild server/`
 
@@ -204,6 +205,32 @@ Themed templates force one biome everywhere, so you get real terrain in that bio
 - **Other portals:** the server still has no vanilla Nether or End. Mobs and items can't travel
   through portals.
 
+## Custom menu artwork (GUI resource pack)
+
+The menus are chest menus. With the optional resource pack every menu gets its own background and
+every button its own icon; clicks and commands stay the same. Players without the pack (declined,
+Bedrock, clients older than 1.21.4) automatically keep the normal item look.
+
+**For the artist:** `python tools/gui_pack.py starter` makes `gui-pack/dist/FreebuildGui-artist.zip`
+with the placeholder pack, an outline layer per menu and `Artist guide.html` (every menu, slot, file
+name, size and rule, clickable). Give them `freebuild.admin.guipack` on a test server: with the pack in
+their own `resourcepacks` folder, `/fbadmin guipack test` shows them the custom look.
+
+**Going live when the artwork is back:**
+
+1. Replace the folder `gui-pack/FreebuildGui` with the artist's and run `python tools/gui_pack.py zip`.
+   It reports wrong sizes and missing files, then makes `gui-pack/dist/FreebuildGui.zip`.
+   (Needs `pip install pillow pyyaml` once.)
+2. Upload the zip somewhere with a direct download link, e.g. as a GitHub release file.
+3. In `config.yml` under `gui-pack` set `enabled: true` and `url`, then `/fbadmin guipack resend`.
+   `/fbadmin guipack` shows whether the download works and how many players have the pack.
+
+For an update, replace the file behind the link and run `/fbadmin guipack resend` again.
+`disabled-backgrounds` and `disabled-icons` keep the vanilla look for artwork that isn't done yet,
+`hidden-titles` is for menus with a painted title. The list of menus, slots and icons is
+`gui-registry.yml` in the plugin. After adding a button there, `python tools/gui_pack.py new` adds its
+files with a placeholder and never overwrites existing images.
+
 ## Lag and crash protection
 
 All worlds share one main thread, so one player's TNT cannon or redstone clock would lag everyone.
@@ -352,6 +379,7 @@ time slider and teleporting into private worlds through Axiom views, `/tp`, `/tp
 | `/fbadmin create <player> <type>` | Create a world for someone (they don't need to be online) |
 | `/fbadmin migrate dryrun\|run\|stop` | PlotSquared migration |
 | `/fbadmin lag [freeze\|unfreeze <player>]` | Lag guard status: busiest worlds and their numbers |
+| `/fbadmin guipack [status\|test\|preview <menu>\|icons\|resend]` | Custom menu artwork: status, artist test mode, previews, send a new version |
 | `/fbadmin reload` | Reload `config.yml`, `messages.yml` and the spawn portals |
 
 Permissions (all op by default; everything for players is on for everyone:
@@ -362,6 +390,7 @@ Permissions (all op by default; everything for players is on for everyone:
 | `freebuild.admin` | Admin commands, bypass mode, entering private worlds. Includes `freebuild.admin.worlds` and `.reports` |
 | `freebuild.admin.reports` | Told about new reports (and on join if some are open), `/fbadmin reports`, entering reported (also private) worlds. Give it to moderators on its own |
 | `freebuild.admin.worlds` | Changing any player's world: flags, time, weather, privacy, members, name, spawn point, featured |
+| `freebuild.admin.guipack` | Only `/fbadmin guipack`, for the artist. Included in `freebuild.admin` |
 | `freebuild.admin.spawn` | Changing the spawn's flags, time, weather and spawn point. **Not** part of `freebuild.admin` |
 | `freebuild.admin.museum` | The same for the museum. **Not** part of `freebuild.admin` |
 

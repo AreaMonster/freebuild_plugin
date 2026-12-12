@@ -2,13 +2,22 @@ package dev.freebuild.worlds.util;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
 import com.destroystokyo.paper.profile.ProfileProperty;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -19,20 +28,24 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
- * Player skins for heads, without hammering Mojang:
+ * Player skins for the heads at spawn, without hammering Mojang (heads in menus use a skin from here
+ * if we have it, otherwise the viewer's game loads it, see Menu#head):
  * <ul>
  *   <li>skins we already know (saved in skins.yml for a week) and the server's own profile cache first;</li>
- *   <li>otherwise one web lookup per second, one at a time;</li>
- *   <li>Paper answers a rate-limited lookup with a profile without skin (it doesn't fail), so after
- *       a few of those in a row all lookups pause for two minutes.</li>
+ *   <li>skins of everyone who joins are remembered, that costs nothing;</li>
+ *   <li>otherwise one web lookup per second, one at a time. We ask Mojang ourselves instead of using
+ *       Paper's PlayerProfile#update, which prints a stack trace for every refused lookup and hides
+ *       the reason from us;</li>
+ *   <li>when Mojang says "too many requests" all lookups pause, longer each time;</li>
+ *   <li>Bedrock players have no Mojang profile, so they are never looked up.</li>
  * </ul>
  */
 public final class Skins {
 
     private static final long FAIL_RETRY_MS = 30 * 60_000L;
-    private static final long PAUSE_MS = 120_000L;
+    private static final long PAUSE_MS = 60_000L, MAX_PAUSE_MS = 15 * 60_000L;
     private static final long KEEP_MS = 7L * 24 * 3600 * 1000;
-    private static final int FAILS_BEFORE_PAUSE = 3;
+    private static final String LOOKUP = "https://sessionserver.mojang.com/session/minecraft/profile/%s?unsigned=false";
 
     private record Known(String name, String value, String signature, long fetched) {}
 
@@ -46,18 +59,23 @@ public final class Skins {
     private static volatile long pausedUntil;
     private static volatile boolean busy;
     private static volatile boolean dirty;
-    private static int failsInARow;
+    private static long pause = PAUSE_MS;
+    private static HttpClient http;
 
     private Skins() {}
 
     public static void init(Plugin p) {
         plugin = p;
         file = new File(p.getDataFolder(), "skins.yml");
+        http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         load();
         // 20 ticks = at most one lookup per second
         Bukkit.getScheduler().runTaskTimer(p, Skins::pump, 20L, 20L);
         Bukkit.getScheduler().runTaskTimerAsynchronously(p, () -> { if (dirty) save(); }, 6000L, 6000L);
     }
+
+    /** Floodgate gives Bedrock players ids that start with zeros; Mojang doesn't know them. */
+    public static boolean isBedrock(UUID uuid) { return uuid.getMostSignificantBits() == 0; }
 
     /** A profile with textures right now if we have one, else a bare one (Steve/Alex). */
     public static PlayerProfile now(UUID uuid, String name) {
@@ -81,6 +99,16 @@ public final class Skins {
         return Bukkit.createProfile(uuid, name);
     }
 
+    /** Remembers the skin of a player who is online (Java players bring it along when they log in). */
+    public static void learn(Player p) {
+        PlayerProfile profile = p.getPlayerProfile();
+        if (!profile.hasTextures()) return;
+        remember(p.getUniqueId(), profile);
+        FAILED.remove(p.getUniqueId());
+        List<Consumer<PlayerProfile>> waiting = WAITING.remove(p.getUniqueId());
+        if (waiting != null) waiting.forEach(c -> c.accept(profile));
+    }
+
     /** Calls {@code done} on the main thread once a textured profile is available (never, if it fails). */
     public static void fetch(UUID uuid, String name, Consumer<PlayerProfile> done) {
         PlayerProfile have = now(uuid, name);
@@ -88,6 +116,7 @@ public final class Skins {
             done.accept(have);
             return;
         }
+        if (isBedrock(uuid)) return;
         Long failed = FAILED.get(uuid);
         if (failed != null && System.currentTimeMillis() - failed < FAIL_RETRY_MS) return;
         boolean first = !WAITING.containsKey(uuid);
@@ -113,32 +142,60 @@ public final class Skins {
         if (busy || System.currentTimeMillis() < pausedUntil) return;
         PlayerProfile next;
         synchronized (QUEUE) {
-            next = QUEUE.poll();
+            do next = QUEUE.poll(); while (next != null && !WAITING.containsKey(next.getId())); // learned meanwhile
         }
         if (next == null) return;
         busy = true;
-        UUID id = next.getId();
-        next.update().whenComplete((p, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
-            busy = false;
-            List<Consumer<PlayerProfile>> waiting = WAITING.remove(id);
-            if (err != null || p == null || !p.hasTextures()) {
-                // probably rate-limited: keep this one for later and slow down
-                if (++failsInARow >= FAILS_BEFORE_PAUSE) {
-                    pausedUntil = System.currentTimeMillis() + PAUSE_MS;
-                    failsInARow = 0;
-                    if (waiting != null) WAITING.put(id, waiting);
-                    synchronized (QUEUE) {
-                        QUEUE.addFirst(next);
-                    }
-                } else {
-                    FAILED.put(id, System.currentTimeMillis());
-                }
-                return;
+        PlayerProfile wanted = next;
+        HttpRequest request = HttpRequest.newBuilder(URI.create(String.format(LOOKUP, wanted.getId().toString().replace("-", ""))))
+                .timeout(Duration.ofSeconds(15)).build();
+        http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).whenComplete((answer, err) -> {
+            if (!plugin.isEnabled()) return;
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                busy = false;
+                answered(wanted, err == null ? answer.statusCode() : -1, err == null ? answer.body() : null);
+            });
+        });
+    }
+
+    private static void answered(PlayerProfile wanted, int status, String body) {
+        UUID id = wanted.getId();
+        if (status == 429 || status == -1 || status >= 500) {
+            // too many requests or Mojang is down: ask for the same one again after a break
+            synchronized (QUEUE) {
+                QUEUE.addFirst(wanted);
             }
-            failsInARow = 0;
-            remember(id, p);
-            if (waiting != null) waiting.forEach(c -> c.accept(p));
-        }));
+            pausedUntil = System.currentTimeMillis() + pause;
+            if (pause == PAUSE_MS) {
+                plugin.getLogger().info("Mojang is limiting skin lookups right now, player heads load later.");
+            }
+            pause = Math.min(MAX_PAUSE_MS, pause * 2);
+            return;
+        }
+        pause = PAUSE_MS;
+        List<Consumer<PlayerProfile>> waiting = WAITING.remove(id);
+        ProfileProperty textures = status == 200 ? textures(body) : null;
+        if (textures == null) { // no such account
+            FAILED.put(id, System.currentTimeMillis());
+            return;
+        }
+        PlayerProfile p = Bukkit.createProfile(id, wanted.getName());
+        p.setProperty(textures);
+        remember(id, p);
+        if (waiting != null) waiting.forEach(c -> c.accept(p));
+    }
+
+    private static ProfileProperty textures(String body) {
+        try {
+            for (JsonElement e : JsonParser.parseString(body).getAsJsonObject().getAsJsonArray("properties")) {
+                JsonObject o = e.getAsJsonObject();
+                if (!o.get("name").getAsString().equals("textures")) continue;
+                return new ProfileProperty("textures", o.get("value").getAsString(), o.has("signature") ? o.get("signature").getAsString() : null);
+            }
+        } catch (RuntimeException ignored) {
+            // not the answer we expected: treat it like an unknown account
+        }
+        return null;
     }
 
     private static void load() {

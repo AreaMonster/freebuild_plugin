@@ -1,0 +1,619 @@
+# Every menu and every button icon that a GUI resource pack can change.
+# The plugin, the starter pack and the artist guide (tools/gui_pack.py) are all made from this file.
+#
+# menus:  char  = glyph of the background image in the font freebuild:gui
+#         slots = what sits where. "a|b" = one or the other, "@head" = player head (always the real
+#                 skin), "@item" = any Minecraft item (chosen by a player)
+# icons:  name, vanilla item shown without the pack, note. Grouped for the guide.
+
+menus:
+  main:
+    char: ""
+    rows: 5
+    title: "✦ Your world"
+    use: "/is, the menu everyone sees first"
+    priority: 1
+    slots:
+      "0-3": filler
+      "4": "@head"
+      "5-8": filler
+      "10": home
+      "11": visit_worlds
+      "12": random_world
+      "13": world_info|@item
+      "14": members
+      "15": settings
+      "16": public|private
+      "19": set_spawn
+      "20": customize
+      "21": nether
+      "22": like|liked
+      "23": spawn
+      "24": museum
+      "25": reset
+      "27-35": "@head"
+      "36": admin|filler
+      "37": filler
+      "38": build_in
+      "39": filler
+      "40": warps
+      "41": filler
+      "42": gallery
+      "43": report|filler
+      "44": close
+    note: "Row 4 shows the heads of players in your world. 22 and 43 are only used while visiting someone else's world, 36 only for admins."
+  browse:
+    char: ""
+    rows: 6
+    title: "✦ Active worlds (1/8)"
+    use: "/is visit, the world browser"
+    priority: 1
+    slots:
+      "0-44": "@head"
+      "45": page_previous|filler
+      "46": search|search_active
+      "47": sort
+      "48": random_world
+      "49": menu
+      "50": close
+      "51": filter
+      "52": filler
+      "53": page_next|filler
+    note: "One world per slot: the owner's head, or any item the owner chose. If nothing is found, slot 22 shows the icon empty."
+  create:
+    char: ""
+    rows: 5
+    title: "✦ Create your world"
+    use: "The first menu for players without a world"
+    priority: 1
+    slots:
+      "0-3": filler
+      "4": create_info
+      "5-8": filler
+      "11": type_flat
+      "13": type_void
+      "15": type_normal
+      "29": spawn
+      "30": visit_worlds
+      "32": random_world
+      "33": museum
+      "36": admin|filler
+      "37-43": filler
+      "44": close
+  settings:
+    char: ""
+    rows: 5
+    title: "⚙ Settings · World name"
+    use: "/is settings"
+    priority: 2
+    slots:
+      "0-3": filler
+      "4": settings
+      "5-8": filler
+      "11": category_environment
+      "13": category_physics
+      "15": category_visitors
+      "29": time_noon|time_cycle|time_morning|time_sunset|time_dusk|time_midnight
+      "31": weather_clear|weather_rain|weather_natural
+      "33": public|private
+      "36": back
+      "37-39": filler
+      "40": reset_flags
+      "41-43": filler
+      "44": close
+  flags_environment:
+    char: ""
+    rows: 4
+    title: "⚙ Environment · World name"
+    use: "Settings, category Environment"
+    priority: 2
+    slots:
+      "0-3": filler
+      "4": category_environment
+      "5-8": filler
+      "9": flag_animals
+      "10": flag_monsters
+      "11": flag_fire_spread
+      "12": flag_explosions
+      "13": flag_leaf_decay
+      "14": flag_crop_growth
+      "15": flag_plant_spread
+      "16": flag_natural_decay
+      "18-25": switch_on|switch_off
+      "27": back
+      "28-34": filler
+      "35": close
+    note: "A switch sits directly below each setting. Settings that are on also get Minecraft's enchantment shimmer."
+  flags_physics:
+    char: ""
+    rows: 4
+    title: "⚙ Physics · World name"
+    use: "Settings, category Physics"
+    priority: 2
+    slots:
+      "0-3": filler
+      "4": category_physics
+      "5-8": filler
+      "11": flag_redstone
+      "12": flag_liquid_flow
+      "13": flag_falling_blocks
+      "14": flag_pistons
+      "20-23": switch_on|switch_off
+      "27": back
+      "28-34": filler
+      "35": close
+  flags_visitors:
+    char: ""
+    rows: 4
+    title: "⚙ Visitors · World name"
+    use: "Settings, category Visitors"
+    priority: 2
+    slots:
+      "0-3": filler
+      "4": category_visitors
+      "5-8": filler
+      "9": flag_visitor_doors
+      "10": flag_visitor_buttons
+      "11": flag_visitor_containers
+      "12": flag_visitor_adventure
+      "13": flag_visitor_fly
+      "14": flag_visitor_damage
+      "15": flag_pvp
+      "16": flag_visitor_drop
+      "18-25": switch_on|switch_off
+      "27": back
+      "28-34": filler
+      "35": close
+  customize:
+    char: ""
+    rows: 4
+    title: "✎ Customize · World name"
+    use: "Name, description, welcome message and icon of a world"
+    priority: 2
+    slots:
+      "0-3": filler
+      "4": world_info|@item
+      "5-8": filler
+      "10": name
+      "12": description
+      "14": greeting
+      "16": icon|@item
+      "27": back
+      "28-34": filler
+      "35": close
+  members:
+    char: ""
+    rows: 6
+    title: "☺ Members & visitors · World name"
+    use: "/is members"
+    priority: 2
+    slots:
+      "0-3": filler
+      "4": members
+      "5-8": filler
+      "9-26": "@head"
+      "27-35": "@head"
+      "36-44": banned
+      "45": back
+      "46": filler
+      "47": add_builder
+      "48": filler
+      "49": members_help
+      "50": filler
+      "51": ban
+      "52": filler
+      "53": close
+    note: "Rows 2-3 are builders, row 4 players here now, row 5 banned players. These three areas are worth separating in the artwork."
+  warps:
+    char: ""
+    rows: 6
+    title: "✦ Warps · World name"
+    use: "/is warps"
+    priority: 2
+    slots:
+      "0-3": filler
+      "4": warps
+      "5-8": filler
+      "9-44": warp|warp_nether|@item
+      "45": back
+      "46-48": filler
+      "49": warp_add|filler
+      "50-52": filler
+      "53": close
+    note: "One warp per slot from 9 on. With no warps, slot 22 shows the icon empty."
+  reset:
+    char: ""
+    rows: 4
+    title: "Reset · choose a new start"
+    use: "Start a world over"
+    priority: 2
+    slots:
+      "0-3": filler
+      "4": reset
+      "5-8": filler
+      "11": type_flat
+      "13": type_void
+      "15": type_normal
+      "22": nether_reset
+      "27": back
+      "28-34": filler
+      "35": close
+  confirm:
+    char: ""
+    rows: 3
+    title: "Really reset your world?"
+    use: "Every yes/no question"
+    priority: 2
+    slots:
+      "0-8": filler
+      "11": confirm_yes|confirm_delete
+      "15": confirm_no
+      "18-25": filler
+      "26": close
+  templates:
+    char: ""
+    rows: 5
+    title: "✦ Choose your terrain"
+    use: "Pick a terrain when creating or resetting a world"
+    priority: 2
+    slots:
+      "0-3": filler
+      "4": templates_overworld
+      "5-8": filler
+      "10": template_overworld_classic
+      "11": template_overworld_plains
+      "12": template_overworld_cherry
+      "13": template_overworld_desert
+      "14": template_overworld_winter
+      "15": template_overworld_jungle
+      "16": template_overworld_badlands
+      "36": back
+      "37-43": filler
+      "44": close
+    note: "Slots 19-25 and 28-34 stay empty until admins add more terrains."
+  templates_nether:
+    char: ""
+    rows: 5
+    title: "✦ Choose your Nether"
+    use: "Pick a Nether style"
+    priority: 2
+    slots:
+      "0-3": filler
+      "4": templates_nether
+      "5-8": filler
+      "10": template_nether_classic
+      "11": template_nether_crimson
+      "12": template_nether_warped
+      "13": template_nether_soulsand
+      "14": template_nether_basalt
+      "36": back
+      "37-43": filler
+      "44": close
+  gallery:
+    char: ""
+    rows: 5
+    title: "✦ Terrain templates"
+    use: "/is templates, look at all terrains"
+    priority: 3
+    slots:
+      "0-3": filler
+      "4": gallery
+      "5-8": filler
+      "10": template_overworld_classic
+      "11": template_overworld_plains
+      "12": template_overworld_cherry
+      "13": template_overworld_desert
+      "14": template_overworld_winter
+      "15": template_overworld_jungle
+      "16": template_overworld_badlands
+      "19": templates_overworld
+      "28": template_nether_classic
+      "29": template_nether_crimson
+      "30": template_nether_warped
+      "31": template_nether_soulsand
+      "32": template_nether_basalt
+      "36": back
+      "37": templates_nether
+      "38-43": filler
+      "44": close
+    note: "19 and 37 are labels for the row above them, not buttons."
+  level:
+    char: ""
+    rows: 5
+    title: "✦ Level · Player"
+    use: "/level"
+    priority: 2
+    slots:
+      "0-3": filler
+      "4": "@head"
+      "5-8": filler
+      "10": level
+      "12": tier_newcomer|tier_builder|tier_architect|tier_master_builder|tier_legend|tier_mythic
+      "14": streak
+      "16": statistics
+      "29": xp_help
+      "31": achievements
+      "33": leaderboard
+      "36": back
+      "37-43": filler
+      "44": close
+  achievements:
+    char: ""
+    rows: 5
+    title: "✦ Achievements · 4/19"
+    use: "From the level menu"
+    priority: 3
+    slots:
+      "0-3": filler
+      "4": achievements
+      "5-8": filler
+      "9": achievement_home_sweet_home|achievement_locked
+      "10": achievement_make_it_yours|achievement_locked
+      "11": achievement_teamwork|achievement_locked
+      "12": achievement_power_tools|achievement_locked
+      "13": achievement_history_buff|achievement_locked
+      "14": achievement_explorer|achievement_locked
+      "15": achievement_globetrotter|achievement_locked
+      "16": achievement_appreciator|achievement_locked
+      "17": achievement_crowd_favourite|achievement_locked
+      "18": achievement_superstar|achievement_locked
+      "19": achievement_open_house|achievement_locked
+      "20": achievement_landmark|achievement_locked
+      "21": achievement_getting_started|achievement_locked
+      "22": achievement_dedicated|achievement_locked
+      "23": achievement_master_craftsman|achievement_locked
+      "24": achievement_regular|achievement_locked
+      "25": achievement_devoted|achievement_locked
+      "26": achievement_in_the_spotlight|achievement_locked
+      "27": achievement_community_pillar|achievement_locked
+      "36": back
+      "37-43": filler
+      "44": close
+    note: "Unlocked achievements also get Minecraft's enchantment shimmer."
+  leaderboard:
+    char: ""
+    rows: 6
+    title: "✦ Top builders"
+    use: "From the level menu"
+    priority: 3
+    slots:
+      "0-3": filler
+      "4": leaderboard
+      "5-8": filler
+      "9-44": "@head"
+      "45": back
+      "46-52": filler
+      "53": close
+    note: "Slots 9, 10 and 11 are places 1, 2 and 3."
+  report:
+    char: ""
+    rows: 3
+    title: "Report · World name"
+    use: "/is report"
+    priority: 3
+    slots:
+      "0-3": filler
+      "4": report
+      "5-8": filler
+      "11": reason_build
+      "12": reason_text
+      "13": reason_lag
+      "14": reason_copied
+      "15": reason_other
+      "18-25": filler
+      "26": close
+  manage:
+    char: ""
+    rows: 5
+    title: "⚙ Manage · World name"
+    use: "Staff only: manage any world"
+    priority: 4
+    slots:
+      "0-3": filler
+      "4": world_info|server_world|@item
+      "5-8": filler
+      "11": settings
+      "12": members
+      "13": customize
+      "14": public|private
+      "15": set_spawn
+      "21": teleport
+      "23": featured_on|featured_off
+      "27-35": "@head"
+      "36": back
+      "37-43": filler
+      "44": close
+    note: "For the spawn and the museum only 4, 11, 15 and the bottom bar are used."
+  reports:
+    char: ""
+    rows: 6
+    title: "Open reports (1/1)"
+    use: "Staff only: reported worlds"
+    priority: 4
+    slots:
+      "0-3": filler
+      "4": report
+      "5-8": filler
+      "9-44": report_open|report_urgent|report_handled
+      "45": page_previous|filler
+      "46-48": filler
+      "49": report_handled|report_open
+      "50-52": filler
+      "53": close|page_next
+    note: "With no reports, slot 31 shows the icon all_done."
+  trash:
+    char: ""
+    rows: 6
+    title: "♻ Recycle bin (1/1)"
+    use: "Staff only: deleted worlds"
+    priority: 4
+    slots:
+      "0-3": filler
+      "4": trash
+      "5-8": filler
+      "9-44": trash_world|trash_nether
+      "45": page_previous|filler
+      "46-52": filler
+      "53": close|page_next
+    note: "When empty, slot 31 shows the icon all_done."
+
+icons:
+  navigation:
+    filler: {name: "Empty bar", item: BLACK_STAINED_GLASS_PANE, note: "Fills the top and bottom bars. Leave it fully transparent so the background shows through."}
+    close: {name: "Close", item: BARRIER}
+    back: {name: "Back", item: ARROW}
+    menu: {name: "Back to your menu", item: OAK_DOOR}
+    page_previous: {name: "Previous page", item: ARROW}
+    page_next: {name: "Next page", item: ARROW}
+    empty: {name: "Nothing found / nothing here yet", item: BARRIER}
+    all_done: {name: "Nothing to do (staff lists)", item: LIME_DYE}
+    confirm_yes: {name: "Yes", item: LIME_CONCRETE}
+    confirm_no: {name: "No", item: RED_CONCRETE}
+    confirm_delete: {name: "Yes, delete for good", item: LAVA_BUCKET}
+  main:
+    home: {name: "Go home", item: RED_BED}
+    visit_worlds: {name: "Visit worlds", item: COMPASS}
+    random_world: {name: "Random world", item: ENDER_PEARL}
+    world_info: {name: "Info about the world", item: NAME_TAG, note: "Replaced by the owner's own icon if they chose one."}
+    members: {name: "Members & visitors", item: PLAYER_HEAD}
+    settings: {name: "Settings", item: COMPARATOR}
+    public: {name: "World is public", item: LIME_DYE, note: "Pair with private."}
+    private: {name: "World is private", item: GRAY_DYE, note: "Pair with public."}
+    set_spawn: {name: "Set spawn here", item: LODESTONE}
+    customize: {name: "Customize", item: ITEM_FRAME}
+    nether: {name: "Your Nether", item: NETHERRACK}
+    like: {name: "Like this world", item: GRAY_DYE, note: "Empty heart. Pair with liked."}
+    liked: {name: "You like this world", item: RED_DYE, note: "Full heart. Gets the enchantment shimmer."}
+    spawn: {name: "Back to spawn", item: BEACON}
+    museum: {name: "Museum (old plot world)", item: BOOKSHELF}
+    reset: {name: "Reset world", item: TNT, note: "Dangerous action."}
+    build_in: {name: "Worlds I build in", item: BRICKS}
+    warps: {name: "Warps", item: ENDER_EYE}
+    gallery: {name: "Terrain templates", item: FILLED_MAP}
+    report: {name: "Report this world", item: BELL}
+  create:
+    create_info: {name: "Your own 1000×1000 world", item: WRITABLE_BOOK}
+    type_flat: {name: "Flat world", item: GRASS_BLOCK}
+    type_void: {name: "Void world", item: GLASS}
+    type_normal: {name: "Natural terrain", item: OAK_SAPLING}
+    nether_reset: {name: "Reset only the Nether", item: NETHERRACK}
+    templates_overworld: {name: "Overworld terrains", item: GRASS_BLOCK}
+    templates_nether: {name: "Nether styles", item: NETHERRACK}
+    template_overworld_classic: {name: "Classic", item: GRASS_BLOCK, note: "Mixed hills, forests and rivers."}
+    template_overworld_plains: {name: "Plains", item: SHORT_GRASS}
+    template_overworld_cherry: {name: "Cherry Grove", item: CHERRY_SAPLING}
+    template_overworld_desert: {name: "Desert", item: SAND}
+    template_overworld_winter: {name: "Winter", item: SNOW_BLOCK}
+    template_overworld_jungle: {name: "Jungle", item: JUNGLE_SAPLING}
+    template_overworld_badlands: {name: "Badlands", item: TERRACOTTA}
+    template_nether_classic: {name: "Classic Nether", item: NETHERRACK}
+    template_nether_crimson: {name: "Crimson Forest", item: CRIMSON_NYLIUM}
+    template_nether_warped: {name: "Warped Forest", item: WARPED_NYLIUM}
+    template_nether_soulsand: {name: "Soul Sand Valley", item: SOUL_SAND}
+    template_nether_basalt: {name: "Basalt Deltas", item: BASALT}
+  browser:
+    search: {name: "Search", item: OAK_SIGN}
+    search_active: {name: "Search is active", item: OAK_SIGN, note: "Gets the enchantment shimmer."}
+    sort: {name: "Sort", item: HOPPER}
+    filter: {name: "Show (filter)", item: SPYGLASS}
+    warp: {name: "A warp", item: ENDER_PEARL, note: "Unless the owner chose an item for it."}
+    warp_nether: {name: "A warp in the Nether", item: CRIMSON_NYLIUM}
+    warp_add: {name: "Add a warp here", item: LIME_DYE}
+  settings:
+    category_environment: {name: "Category: Environment", item: OAK_SAPLING}
+    category_physics: {name: "Category: Physics", item: PISTON}
+    category_visitors: {name: "Category: Visitors", item: PLAYER_HEAD}
+    time_cycle: {name: "Time: day/night cycle", item: CLOCK}
+    time_morning: {name: "Time: morning", item: CLOCK}
+    time_noon: {name: "Time: noon", item: CLOCK}
+    time_sunset: {name: "Time: sunset", item: CLOCK}
+    time_dusk: {name: "Time: dusk", item: CLOCK}
+    time_midnight: {name: "Time: midnight", item: CLOCK}
+    weather_clear: {name: "Weather: always clear", item: SUNFLOWER}
+    weather_rain: {name: "Weather: always rain", item: WATER_BUCKET}
+    weather_natural: {name: "Weather: natural", item: SUNFLOWER}
+    reset_flags: {name: "Reset all settings", item: WATER_BUCKET}
+    switch_on: {name: "Switch: on", item: LIME_STAINED_GLASS_PANE, note: "Pair with switch_off."}
+    switch_off: {name: "Switch: off", item: RED_STAINED_GLASS_PANE, note: "Pair with switch_on."}
+  flags:
+    flag_animals: {name: "Animal spawning", item: PIG_SPAWN_EGG}
+    flag_monsters: {name: "Monster spawning", item: ZOMBIE_HEAD}
+    flag_fire_spread: {name: "Fire spread", item: FLINT_AND_STEEL}
+    flag_explosions: {name: "Explosions", item: TNT}
+    flag_leaf_decay: {name: "Leaf decay", item: OAK_LEAVES}
+    flag_crop_growth: {name: "Plant growth", item: WHEAT}
+    flag_plant_spread: {name: "Grass & vine spread", item: VINE}
+    flag_natural_decay: {name: "Melting & freezing", item: ICE}
+    flag_redstone: {name: "Redstone", item: REDSTONE}
+    flag_liquid_flow: {name: "Water & lava flow", item: WATER_BUCKET}
+    flag_falling_blocks: {name: "Falling blocks", item: SAND}
+    flag_pistons: {name: "Pistons", item: PISTON}
+    flag_visitor_doors: {name: "Doors & gates", item: OAK_DOOR}
+    flag_visitor_buttons: {name: "Buttons & levers", item: STONE_BUTTON}
+    flag_visitor_containers: {name: "Containers", item: CHEST}
+    flag_visitor_adventure: {name: "Adventure mode", item: MAP}
+    flag_visitor_fly: {name: "Visitor flight", item: FEATHER}
+    flag_visitor_damage: {name: "Damage", item: GOLDEN_APPLE}
+    flag_pvp: {name: "PvP", item: IRON_SWORD}
+    flag_visitor_drop: {name: "Drop items", item: DROPPER}
+  customize:
+    name: {name: "World name", item: NAME_TAG}
+    description: {name: "Description", item: WRITABLE_BOOK}
+    greeting: {name: "Welcome message", item: OAK_SIGN}
+    icon: {name: "World icon", item: NAME_TAG, note: "Shows the chosen item instead once the owner picked one."}
+    add_builder: {name: "Add a builder", item: EMERALD}
+    ban: {name: "Ban a player", item: IRON_BARS}
+    banned: {name: "A banned player", item: BARRIER}
+    members_help: {name: "Commands", item: WRITABLE_BOOK}
+  levels:
+    level: {name: "Your level", item: EXPERIENCE_BOTTLE, note: "Gets the enchantment shimmer."}
+    streak: {name: "Login streak", item: CLOCK}
+    statistics: {name: "Statistics", item: BOOK}
+    xp_help: {name: "How to earn XP", item: KNOWLEDGE_BOOK}
+    achievements: {name: "Achievements", item: NETHER_STAR}
+    leaderboard: {name: "Top builders", item: DIAMOND}
+    tier_newcomer: {name: "Tier 1: Newcomer", item: DIRT, note: "Tier colour: grey."}
+    tier_builder: {name: "Tier 2: Builder", item: OAK_PLANKS, note: "Tier colour: green."}
+    tier_architect: {name: "Tier 3: Architect", item: STONE_BRICKS, note: "Tier colour: aqua."}
+    tier_master_builder: {name: "Tier 4: Master Builder", item: GOLD_BLOCK, note: "Tier colour: gold."}
+    tier_legend: {name: "Tier 5: Legend", item: AMETHYST_BLOCK, note: "Tier colour: light purple."}
+    tier_mythic: {name: "Tier 6: Mythic", item: NETHERITE_BLOCK, note: "Tier colour: red."}
+  achievements:
+    achievement_locked: {name: "Any achievement not unlocked yet", item: GRAY_DYE}
+    achievement_home_sweet_home: {name: "Home sweet home", item: RED_BED, note: "Create your own world."}
+    achievement_make_it_yours: {name: "Make it yours", item: ITEM_FRAME, note: "Customize your world."}
+    achievement_teamwork: {name: "Teamwork", item: EMERALD, note: "Let a friend build with you."}
+    achievement_power_tools: {name: "Power tools", item: WOODEN_AXE, note: "Build with WorldEdit or Axiom."}
+    achievement_history_buff: {name: "History buff", item: BOOKSHELF, note: "Visit the museum."}
+    achievement_explorer: {name: "Explorer", item: COMPASS, note: "Visit 10 worlds."}
+    achievement_globetrotter: {name: "Globetrotter", item: FILLED_MAP, note: "Visit 50 worlds."}
+    achievement_appreciator: {name: "Appreciator", item: POPPY, note: "Like 10 worlds."}
+    achievement_crowd_favourite: {name: "Crowd favourite", item: RED_DYE, note: "Get 10 likes."}
+    achievement_superstar: {name: "Superstar", item: NETHER_STAR, note: "Get 50 likes."}
+    achievement_open_house: {name: "Open house", item: OAK_DOOR, note: "Get 25 visits."}
+    achievement_landmark: {name: "Landmark", item: LODESTONE, note: "Get 250 visits."}
+    achievement_getting_started: {name: "Getting started", item: BRICKS, note: "Build for 1 hour."}
+    achievement_dedicated: {name: "Dedicated", item: STONE_BRICKS, note: "Build for 10 hours."}
+    achievement_master_craftsman: {name: "Master craftsman", item: CHISELED_QUARTZ_BLOCK, note: "Build for 50 hours."}
+    achievement_regular: {name: "Regular", item: CLOCK, note: "Play 7 days in a row."}
+    achievement_devoted: {name: "Devoted", item: RECOVERY_COMPASS, note: "Play 30 days in a row."}
+    achievement_in_the_spotlight: {name: "In the spotlight", item: BEACON, note: "Get your world featured."}
+    achievement_community_pillar: {name: "Community pillar", item: PLAYER_HEAD, note: "Have 5 builders."}
+  report:
+    reason_build: {name: "Inappropriate build", item: ROTTEN_FLESH}
+    reason_text: {name: "Offensive signs or text", item: OAK_SIGN}
+    reason_lag: {name: "Lag machine", item: REDSTONE}
+    reason_copied: {name: "Copied / stolen build", item: PAPER}
+    reason_other: {name: "Other", item: WRITABLE_BOOK}
+  staff:
+    admin: {name: "Manage this world (admin)", item: COMMAND_BLOCK, note: "Gets the enchantment shimmer."}
+    server_world: {name: "Spawn or museum", item: BEACON}
+    teleport: {name: "Go there", item: ENDER_PEARL}
+    featured_on: {name: "World is featured", item: NETHER_STAR, note: "Gets the enchantment shimmer."}
+    featured_off: {name: "World is not featured", item: NETHER_STAR}
+    report_open: {name: "Open report", item: WRITABLE_BOOK}
+    report_urgent: {name: "Several reports about one world", item: RED_BANNER}
+    report_handled: {name: "Handled report", item: PAPER}
+    trash: {name: "Recycle bin", item: COMPOSTER}
+    trash_world: {name: "Deleted world", item: GRASS_BLOCK}
+    trash_nether: {name: "Deleted Nether", item: NETHERRACK}
