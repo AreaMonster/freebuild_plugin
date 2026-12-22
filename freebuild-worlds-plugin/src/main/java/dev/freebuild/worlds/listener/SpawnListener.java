@@ -97,6 +97,7 @@ public final class SpawnListener implements Listener {
             case "home" -> {
                 Island is = plugin.store().get(p.getUniqueId());
                 if (is == null) plugin.menus().create(p);
+                else if (plugin.store().owned(p.getUniqueId()).size() > 1) plugin.menus().worlds(p); // pick one
                 else plugin.islands().teleport(p, is);
             }
             case "browse" -> plugin.menus().browse(p, 0, Menus.Sort.POPULAR, Menus.Filter.ACTIVE);

@@ -30,13 +30,16 @@ public final class Trash {
     /** What an entry holds: the whole world (main + Nether) or only a Nether. */
     public enum Kind { WORLD, NETHER }
 
-    public record Entry(File dir, UUID owner, String ownerName, long time, Kind kind, String reason, String by,
+    public record Entry(File dir, UUID owner, String ownerName, int number, long time, Kind kind, String reason, String by,
                         boolean hasWorld, boolean hasNether) {
         public String id() { return dir.getName(); }
+        /** "Steve", or "Steve:2" for further worlds, like Island#label. */
+        public String label() { return ownerName + (number > 1 ? ":" + number : ""); }
     }
 
     private final FreebuildWorlds plugin;
     private final File root;
+    private long lastId;
 
     public Trash(FreebuildWorlds plugin) {
         this.plugin = plugin;
@@ -75,7 +78,8 @@ public final class Trash {
                 WorldManager.deleteRecursively(netherDir.toPath());
             });
         }
-        File dir = new File(new File(root, is.owner().toString()), String.valueOf(System.currentTimeMillis()));
+        lastId = Math.max(lastId + 1, System.currentTimeMillis()); // never the same folder twice
+        File dir = new File(new File(root, is.owner().toString()), String.valueOf(lastId));
         return CompletableFuture.runAsync(() -> {
             try {
                 Files.createDirectories(dir.toPath());
@@ -90,12 +94,13 @@ public final class Trash {
                 YamlConfiguration info = new YamlConfiguration();
                 info.set("owner", is.owner().toString());
                 info.set("owner-name", is.ownerName());
+                info.set("number", is.number());
                 info.set("time", Long.parseLong(dir.getName()));
                 info.set("kind", kind.name());
                 info.set("reason", reason);
                 info.set("by", by);
                 info.save(new File(dir, "info.yml"));
-                plugin.getLogger().info("Moved " + (kind == Kind.WORLD ? "the world" : "the Nether") + " of " + is.ownerName()
+                plugin.getLogger().info("Moved " + (kind == Kind.WORLD ? "the world" : "the Nether") + " of " + is.label()
                         + " to the recycle bin (" + reason + ", by " + by + ").");
             } catch (IOException e) {
                 throw new java.io.UncheckedIOException(e);
@@ -141,12 +146,17 @@ public final class Trash {
         if (!infoFile.isFile()) return null;
         YamlConfiguration y = YamlConfiguration.loadConfiguration(infoFile);
         try {
-            return new Entry(d, UUID.fromString(y.getString("owner", "")), y.getString("owner-name", "?"),
+            return new Entry(d, UUID.fromString(y.getString("owner", "")), y.getString("owner-name", "?"), y.getInt("number", 1),
                     y.getLong("time"), Kind.valueOf(y.getString("kind", "WORLD")), y.getString("reason", ""), y.getString("by", ""),
                     new File(d, "world").isDirectory(), new File(d, "nether").isDirectory());
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    /** What a player had in one of their worlds, newest first. */
+    public List<Entry> list(UUID owner, int number) {
+        return list(owner).stream().filter(e -> e.number() == number).toList();
     }
 
     /** Days left before an entry is deleted for good. */
@@ -158,7 +168,7 @@ public final class Trash {
     // ------------------------------------------------------------------ restoring
 
     /**
-     * Puts an entry back. Whatever the player has now (world and/or Nether) goes into the bin first,
+     * Puts an entry back as the world number it was. What is there now (world and/or Nether) goes into the bin first,
      * so a restore can itself be undone. Main thread; the future completes on the main thread.
      */
     public CompletableFuture<Island> restore(Entry e, String by) {
@@ -169,7 +179,10 @@ public final class Trash {
         } catch (RuntimeException ex) {
             return CompletableFuture.failedFuture(new IllegalStateException("the saved world settings are unreadable"));
         }
-        Island current = plugin.store().get(e.owner());
+        if (saved.number() != e.number() || !saved.owner().equals(e.owner())) {
+            return CompletableFuture.failedFuture(new IllegalStateException("the saved settings belong to another world"));
+        }
+        Island current = plugin.store().get(e.owner(), e.number());
         boolean whole = e.kind() == Kind.WORLD;
         CompletableFuture<Void> clear = current == null ? CompletableFuture.completedFuture(null)
                 : discard(current, whole ? Kind.WORLD : Kind.NETHER, "replaced by a restore", by);
@@ -205,7 +218,7 @@ public final class Trash {
                 plugin.store().save(current);
                 target = current;
             }
-            plugin.getLogger().info(by + " restored " + (whole ? "the world" : "the Nether") + " of " + e.ownerName()
+            plugin.getLogger().info(by + " restored " + (whole ? "the world" : "the Nether") + " of " + e.label()
                     + " from " + new java.util.Date(e.time()));
             result.complete(target);
         }));

@@ -52,6 +52,9 @@ public final class Reports {
 
         /** True if it was filed in the island's Nether. */
         public boolean nether() { return world != null && world.endsWith("_nether"); }
+
+        /** Key of the reported world, the same for reports from its Nether. */
+        public String island() { return world != null ? IslandStore.stripNether(world) : "island_" + owner; }
     }
 
     public enum Result { OK, OWN_WORLD, NOT_A_WORLD, ALREADY, COOLDOWN }
@@ -130,7 +133,7 @@ public final class Reports {
         long now = System.currentTimeMillis();
         Long last = lastFiled.get(p.getUniqueId());
         if (last != null && now - last < PLAYER_COOLDOWN_MS) return Result.COOLDOWN;
-        boolean already = reports.values().stream().anyMatch(r -> r.open && r.owner.equals(is.owner()) && r.reporter.equals(p.getUniqueId()));
+        boolean already = reports.values().stream().anyMatch(r -> r.open && r.island().equals(is.worldKey()) && r.reporter.equals(p.getUniqueId()));
         if (already) return Result.ALREADY;
         String text = reason == null || reason.isBlank() ? "No reason given" : reason.trim();
         if (text.length() > 120) text = text.substring(0, 120);
@@ -143,10 +146,10 @@ public final class Reports {
         reports.put(r.id, r);
         lastFiled.put(p.getUniqueId(), now);
         saveLater();
-        plugin.getLogger().info("Report #" + r.id + " by " + p.getName() + " about " + is.ownerName() + "'s world: " + text);
+        plugin.getLogger().info("Report #" + r.id + " by " + p.getName() + " about " + is.label() + "'s world: " + text);
         for (Player staff : Bukkit.getOnlinePlayers()) {
             if (staff.hasPermission(PERMISSION)) {
-                Msg.send(staff, "report-staff", "id", String.valueOf(r.id), "player", p.getName(), "owner", is.ownerName(), "reason", text);
+                Msg.send(staff, "report-staff", "id", String.valueOf(r.id), "player", p.getName(), "owner", is.label(), "reason", text);
             }
         }
         return Result.OK;
@@ -163,8 +166,8 @@ public final class Reports {
     public Report get(int id) { return reports.get(id); }
 
     /** Open reports about the same world. */
-    public List<Report> about(UUID owner) {
-        return reports.values().stream().filter(r -> r.open && r.owner.equals(owner)).toList();
+    public List<Report> about(Report about) {
+        return reports.values().stream().filter(r -> r.open && r.island().equals(about.island())).toList();
     }
 
     public void close(Report r, String by) {
@@ -177,10 +180,10 @@ public final class Reports {
         saveLater();
     }
 
-    /** Closes every open report about that world; returns how many. */
-    public int closeAll(UUID owner, String by) {
+    /** Closes every open report about the same world; returns how many. */
+    public int closeAll(Report about, String by) {
         int n = 0;
-        for (Report r : new ArrayList<>(about(owner))) { close(r, by); n++; }
+        for (Report r : new ArrayList<>(about(about))) { close(r, by); n++; }
         return n;
     }
 
@@ -193,7 +196,7 @@ public final class Reports {
 
     /** Takes a staff member to where the report was filed. */
     public void teleport(Player staff, Report r) {
-        Island is = plugin.store().get(r.owner);
+        Island is = plugin.store().byWorldName(r.island());
         if (is == null) { Msg.send(staff, "report-world-gone"); return; }
         org.bukkit.World w;
         try {

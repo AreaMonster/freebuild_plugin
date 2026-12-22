@@ -12,6 +12,10 @@ unload-after-seconds: 120
 # How often (seconds) to look for empty worlds.
 unload-check-interval-seconds: 20
 
+# Everyone may have 1 world. The permission freebuild.worlds.2 allows a second one (.3 a third...),
+# but never more than this. Players with "*" get this many.
+max-worlds-per-player: 2
+
 # New worlds are public unless the owner makes them private.
 default-private: false
 

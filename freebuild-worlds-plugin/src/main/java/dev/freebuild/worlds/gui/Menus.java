@@ -116,19 +116,27 @@ public final class Menus {
 
     /** Back from a sub menu: the owner's main menu, or the admin manage menu. */
     private void back(Player p, Island is) {
-        if (is.isOwner(p.getUniqueId())) main(p);
+        if (is.isOwner(p.getUniqueId())) main(p, is);
         else manage(p, is);
     }
 
     // ================================================================== main
 
+    /** The menu of the own world the player stands in, otherwise of their first one. */
     public void main(Player p) {
-        Island is = plugin.store().get(p.getUniqueId());
-        if (is == null) {
-            create(p);
+        Island is = plugin.islands().own(p);
+        if (is == null) create(p);
+        else main(p, is);
+    }
+
+    /** The menu of one of the player's own worlds. */
+    public void main(Player p, Island is) {
+        if (!plugin.store().isCurrent(is)) { // deleted or restored while a menu was open
+            main(p);
             return;
         }
-        Menu m = frame("main", 5, "<dark_gray>✦ Your world");
+        boolean several = plugin.store().owned(p.getUniqueId()).size() > 1;
+        Menu m = frame("main", 5, several ? "<dark_gray>✦ " + esc(is.name()) : "<dark_gray>✦ Your world");
         World w = plugin.worlds().loaded(is);
         List<Player> here = w == null ? List.of() : w.getPlayers();
 
@@ -154,7 +162,7 @@ public final class Menus {
         m.set(4, m.getInventory().getItem(4), (pl, c) -> { click(pl); plugin.levelMenus().profile(pl); });
 
         m.set(10, Items.of("home", Material.RED_BED, "<green><bold>Go home", "<gray>Teleport to <white>" + esc(is.name())),
-                (pl, c) -> { pl.closeInventory(); plugin.islands().home(pl); });
+                (pl, c) -> { pl.closeInventory(); plugin.islands().teleport(pl, is); });
         m.set(11, Items.of("visit_worlds", Material.COMPASS, "<aqua><bold>Visit worlds",
                 "<gray>Browse, search and sort", "<gray>" + plugin.store().all().size() + " worlds to explore"),
                 (pl, c) -> { click(pl); browse(pl, 0, Sort.TRENDING, Filter.ACTIVE); });
@@ -170,7 +178,7 @@ public final class Menus {
             plugin.islands().setPrivate(is, !is.isPrivate());
             Msg.send(pl, "privacy-now", "state", is.isPrivate() ? "private" : "public");
             click(pl);
-            main(pl);
+            main(pl, is);
         });
 
         boolean inOwn = plugin.store().byWorld(p.getWorld()) == is;
@@ -187,7 +195,7 @@ public final class Menus {
         m.set(21, Items.of("nether", Material.NETHERRACK, "<#ff6a3d><bold>Your Nether",
                 hasNether ? "<gray>Teleport to your own Nether" : "<gray>Pick a Nether style and create it",
                 "<gray>Nether portals in your world lead there too", "", hasNether ? "<yellow>Click to go" : "<yellow>Click to create"),
-                (pl, c) -> { pl.closeInventory(); plugin.islands().nether(pl); });
+                (pl, c) -> { pl.closeInventory(); plugin.islands().nether(pl, is); });
         m.set(38, Items.of("build_in", Material.BRICKS, "<yellow><bold>Worlds I build in", "<gray>Worlds where you are a member"),
                 (pl, c) -> { click(pl); browse(pl, 0, Sort.ACTIVE, Filter.MINE); });
         m.set(42, Items.of("gallery", Material.FILLED_MAP, "<aqua><bold>Terrain templates", "<gray>Look at every Overworld and Nether style",
@@ -200,16 +208,56 @@ public final class Menus {
                     (pl, c) -> { pl.closeInventory(); plugin.islands().museum(pl); });
         }
         m.set(25, Items.of("reset", Material.TNT, "<red><bold>Reset world", "<gray>Delete everything and start over"),
-                (pl, c) -> { click(pl); reset(pl); });
+                (pl, c) -> { click(pl); reset(pl, is); });
 
         m.set(40, Items.of("warps", Material.ENDER_EYE, "<green><bold>Warps",
                 "<gray>" + is.warps().size() + " named spot(s) in your world", "<gray>Visitors can jump straight there",
-                "", "<yellow>Click to open"), (pl, c) -> { click(pl); warps(pl, is, this::main); });
+                "", "<yellow>Click to open"), (pl, c) -> { click(pl); warps(pl, is, pp -> main(pp, is)); });
         reportButton(m, 43, p);
+        if (several || plugin.islands().mayCreate(p)) {
+            m.set(39, Items.of(Material.CHEST_MINECART, "<gradient:#5ee7a0:#3fb8ff><bold>Your worlds", several
+                    ? "<gray>You are looking at <white>" + esc(is.name()) : "<gray>You can have another world",
+                    "", several ? "<yellow>Click to switch" : "<yellow>Click to create it"), (pl, c) -> { click(pl); worlds(pl); });
+        }
 
         // row 4: who is in your world right now
-        visitorRow(m, 27, is, p, this::main);
+        visitorRow(m, 27, is, p, pl -> main(pl, is));
         adminButton(m, 36, p);
+        open(p, m);
+    }
+
+    /** All worlds a player owns, and a button for another one if they may have more. */
+    public void worlds(Player p) {
+        List<Island> own = plugin.store().owned(p.getUniqueId());
+        if (own.isEmpty()) {
+            create(p);
+            return;
+        }
+        Menu m = frame("worlds", 3, "<dark_gray>✦ Your worlds");
+        int slot = 9;
+        for (Island is : own) {
+            if (slot > 17) break;
+            World w = plugin.worlds().loaded(is);
+            m.set(slot++, Items.of(is.icon() != null && is.icon().isItem() ? is.icon() : is.type().icon(), "<white><bold>" + esc(is.name()),
+                    "<gray>World " + is.number() + " · <white>" + is.type().displayName(),
+                    "<gray>Visits: <white>" + is.visits() + "  <red>❤ <white>" + is.likes().size(),
+                    "<gray>Players here now: <white>" + (w == null ? 0 : w.getPlayers().size()),
+                    is.isPrivate() ? "<red>Private" : "<green>Public", "",
+                    "<yellow>Left-click: <white>go there", "<yellow>Right-click: <white>open its menu"), (pl, c) -> {
+                if (c.isRightClick()) {
+                    click(pl);
+                    main(pl, is);
+                } else {
+                    pl.closeInventory();
+                    plugin.islands().teleport(pl, is);
+                }
+            });
+        }
+        if (slot <= 17 && plugin.islands().mayCreate(p)) {
+            m.set(slot, Items.of("create_info", Material.WRITABLE_BOOK, "<green><bold>+ Create another world",
+                    "<gray>You can have <white>" + plugin.islands().maxWorlds(p) + "</white> worlds"), (pl, c) -> { click(pl); create(pl); });
+        }
+        back(m, "Your menu", (pl, c) -> main(pl));
         open(p, m);
     }
 
@@ -372,23 +420,22 @@ public final class Menus {
         open(p, m);
     }
 
-    private void reset(Player p) {
+    private void reset(Player p, Island is) {
         Menu m = frame("reset", 4, "<dark_red>Reset · choose a new start");
-        m.set(4, Items.of("reset", Material.TNT, "<red><bold>Start over", LINE, "<gray>Your world is deleted and created", "<gray>again with the terrain you pick."));
+        m.set(4, Items.of("reset", Material.TNT, "<red><bold>Start over", LINE, "<white>" + esc(is.name()) + " <gray>is deleted and created", "<gray>again with the terrain you pick."));
         typeButtons(m, (pl, type) -> {
             if (type == IslandType.NORMAL) {
-                templatePicker(pl, dev.freebuild.worlds.world.TemplateService.Dim.OVERWORLD, (pp, id) -> confirmReset(pp, type, id), this::reset);
+                templatePicker(pl, dev.freebuild.worlds.world.TemplateService.Dim.OVERWORLD, (pp, id) -> confirmReset(pp, is, type, id), pp -> reset(pp, is));
             } else {
-                confirmReset(pl, type, null);
+                confirmReset(pl, is, type, null);
             }
         });
-        Island own = plugin.store().get(p.getUniqueId());
-        if (own != null && plugin.worlds().netherExists(own)) {
+        if (plugin.worlds().netherExists(is)) {
             m.set(22, Items.of("nether_reset", Material.NETHERRACK, "<#ff6a3d><bold>Reset only the Nether",
                     "<gray>Delete your Nether and pick a new style.", "<gray>Your main world stays as it is."),
-                    (pl, c) -> templatePicker(pl, dev.freebuild.worlds.world.TemplateService.Dim.NETHER, this::confirmNetherReset, this::reset));
+                    (pl, c) -> templatePicker(pl, dev.freebuild.worlds.world.TemplateService.Dim.NETHER, (pp, id) -> confirmNetherReset(pp, is, id), pp -> reset(pp, is)));
         }
-        back(m, "Back", (pl, c) -> main(pl));
+        back(m, "Back", (pl, c) -> main(pl, is));
         open(p, m);
     }
 
@@ -404,28 +451,30 @@ public final class Menus {
         }
     }
 
-    private void confirmReset(Player p, IslandType type, String template) {
+    private void confirmReset(Player p, Island is, IslandType type, String template) {
         Menu m = frame("confirm", 3, "<dark_red>Really reset your world?");
         var t = template == null ? null : plugin.templates().get(dev.freebuild.worlds.world.TemplateService.Dim.OVERWORLD, template);
         m.set(11, Items.of("confirm_yes", Material.LIME_CONCRETE, "<red><bold>Yes, delete everything",
+                "<gray>World: <white>" + esc(is.name()),
                 "<gray>New type: <white>" + type.displayName() + (t != null ? " · " + esc(t.name()) : ""),
                 "<gray>Your Nether is deleted too.", undoHint()), (pl, c) -> {
             pl.closeInventory();
-            plugin.islands().reset(pl, type, template);
+            plugin.islands().reset(pl, is, type, template);
         });
-        m.set(15, Items.of("confirm_no", Material.RED_CONCRETE, "<green><bold>No, keep my world"), (pl, c) -> { click(pl); main(pl); });
+        m.set(15, Items.of("confirm_no", Material.RED_CONCRETE, "<green><bold>No, keep my world"), (pl, c) -> { click(pl); main(pl, is); });
         open(p, m);
     }
 
-    private void confirmNetherReset(Player p, String template) {
+    private void confirmNetherReset(Player p, Island is, String template) {
         Menu m = frame("confirm", 3, "<dark_red>Really reset your Nether?");
         var t = plugin.templates().get(dev.freebuild.worlds.world.TemplateService.Dim.NETHER, template);
         m.set(11, Items.of("confirm_yes", Material.LIME_CONCRETE, "<red><bold>Yes, delete my Nether",
+                "<gray>World: <white>" + esc(is.name()),
                 "<gray>New style: <white>" + (t != null ? esc(t.name()) : template), undoHint()), (pl, c) -> {
             pl.closeInventory();
-            plugin.islands().resetNether(pl, template);
+            plugin.islands().resetNether(pl, is, template);
         });
-        m.set(15, Items.of("confirm_no", Material.RED_CONCRETE, "<green><bold>No, keep it"), (pl, c) -> { click(pl); main(pl); });
+        m.set(15, Items.of("confirm_no", Material.RED_CONCRETE, "<green><bold>No, keep it"), (pl, c) -> { click(pl); main(pl, is); });
         open(p, m);
     }
 
@@ -972,7 +1021,7 @@ public final class Menus {
                 "<yellow>Shift-left: <gray>manage that world"));
         for (int i = 0; i < 36 && pg * 36 + i < list.size(); i++) {
             Reports.Report r = list.get(pg * 36 + i);
-            int others = plugin.reports().about(r.owner).size();
+            int others = plugin.reports().about(r).size();
             List<String> lore = new ArrayList<>();
             lore.add("<gray>World: <white>" + esc(r.worldName) + " <gray>by <white>" + esc(r.ownerName));
             lore.add("<gray>Reason: <white>" + esc(r.reason));
@@ -990,12 +1039,12 @@ public final class Menus {
                         reports(pl, pg, showClosed);
                     }
                     case SHIFT_RIGHT -> {
-                        if (!showClosed) Msg.send(pl, "reports-closed", "count", String.valueOf(plugin.reports().closeAll(r.owner, pl.getName())), "owner", r.ownerName);
+                        if (!showClosed) Msg.send(pl, "reports-closed", "count", String.valueOf(plugin.reports().closeAll(r, pl.getName())), "owner", r.ownerName);
                         click(pl);
                         reports(pl, pg, showClosed);
                     }
                     case SHIFT_LEFT -> {
-                        Island is = plugin.store().get(r.owner);
+                        Island is = plugin.store().byWorldName(r.island());
                         if (is != null && plugin.islands().canManage(pl, is)) { click(pl); manage(pl, is); }
                     }
                     default -> { }
@@ -1027,7 +1076,7 @@ public final class Menus {
             var e = list.get(pg * 36 + i);
             boolean nether = e.kind() == dev.freebuild.worlds.world.Trash.Kind.NETHER;
             ItemStack it = Items.of(nether ? "trash_nether" : "trash_world", nether ? Material.NETHERRACK : Material.GRASS_BLOCK,
-                    "<white><bold>" + esc(e.ownerName()) + (nether ? " <#ff6a3d>· Nether" : ""),
+                    "<white><bold>" + esc(e.label()) + (nether ? " <#ff6a3d>· Nether" : ""),
                     "<gray>" + esc(e.reason()) + " <gray>by <white>" + esc(e.by()),
                     "<gray>" + new SimpleDateFormat("dd.MM.yyyy HH:mm").format(new Date(e.time())) + " · " + ago(e.time()),
                     "<gray>Contains: <white>" + (e.hasWorld() ? "world" : "") + (e.hasWorld() && e.hasNether() ? " + " : "") + (e.hasNether() ? "Nether" : ""),
@@ -1046,17 +1095,17 @@ public final class Menus {
     }
 
     private void confirmRestore(Player p, dev.freebuild.worlds.world.Trash.Entry e, UUID owner) {
-        Island current = plugin.store().get(e.owner());
+        Island current = plugin.store().get(e.owner(), e.number());
         boolean nether = e.kind() == dev.freebuild.worlds.world.Trash.Kind.NETHER;
-        Menu m = frame("confirm", 3, "<dark_green>Restore " + esc(e.ownerName()) + (nether ? "'s Nether" : "'s world") + "?");
+        Menu m = frame("confirm", 3, "<dark_green>Restore " + esc(e.label()) + (nether ? "'s Nether" : "'s world") + "?");
         m.set(11, Items.of("confirm_yes", Material.LIME_CONCRETE, "<green><bold>Yes, restore it",
-                current == null ? "<gray>They have no world right now." : "<gray>What they have now goes into the bin,",
+                current == null ? "<gray>There is no such world right now." : "<gray>What they have now goes into the bin,",
                 current == null ? "" : "<gray>so this can be undone too."), (pl, c) -> {
             pl.closeInventory();
-            Msg.send(pl, "restore-started", "owner", e.ownerName());
+            Msg.send(pl, "restore-started", "owner", e.label());
             plugin.trash().restore(e, pl.getName()).whenComplete((is, err) -> {
                 if (err != null) Msg.send(pl, "create-failed", "reason", String.valueOf(err.getMessage()));
-                else Msg.send(pl, "restore-done", "owner", e.ownerName());
+                else Msg.send(pl, "restore-done", "owner", e.label());
             });
         });
         m.set(15, Items.of("confirm_no", Material.RED_CONCRETE, "<red><bold>Cancel"), (pl, c) -> { click(pl); trash(pl, owner, 0); });
@@ -1065,7 +1114,7 @@ public final class Menus {
 
     private void confirmTrashDelete(Player p, dev.freebuild.worlds.world.Trash.Entry e, UUID owner) {
         Menu m = frame("confirm", 3, "<dark_red>Delete for good?");
-        m.set(11, Items.of("confirm_delete", Material.LAVA_BUCKET, "<red><bold>Yes, delete it now", "<gray>" + esc(e.ownerName()) + " · " + esc(e.reason()),
+        m.set(11, Items.of("confirm_delete", Material.LAVA_BUCKET, "<red><bold>Yes, delete it now", "<gray>" + esc(e.label()) + " · " + esc(e.reason()),
                 "<red>This cannot be undone!"), (pl, c) -> {
             plugin.trash().purge(e).whenComplete((v, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
                 if (pl.isOnline()) trash(pl, owner, 0);

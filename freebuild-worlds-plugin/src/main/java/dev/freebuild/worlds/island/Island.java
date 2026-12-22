@@ -24,6 +24,8 @@ public final class Island {
     public enum Weather { CLEAR, RAIN, CYCLE }
 
     private final UUID owner;
+    /** 1 for a player's first world, 2 for their second... Never changes. */
+    private final int number;
     private String ownerName;
     private String name;
     private IslandType type;
@@ -75,16 +77,33 @@ public final class Island {
     }
 
     public Island(UUID owner, String ownerName, IslandType type) {
+        this(owner, ownerName, type, 1);
+    }
+
+    public Island(UUID owner, String ownerName, IslandType type, int number) {
         this.owner = owner;
+        this.number = Math.max(1, number);
         this.ownerName = ownerName;
         this.type = type;
         this.created = System.currentTimeMillis();
         this.lastActive = created;
     }
 
+    public int number() { return number; }
+
+    /** Unique per world: the owner's UUID, for further worlds followed by _2, _3... */
+    public String id() {
+        return owner.toString().toLowerCase() + (number > 1 ? "_" + number : "");
+    }
+
+    /** How staff commands and lists name this world: "Steve", for further worlds "Steve:2". */
+    public String label() {
+        return ownerName() + (number > 1 ? ":" + number : "");
+    }
+
     /** Path part of the world key, e.g. island_0f6c... ; also used as the Bukkit world name. */
     public String worldKey() {
-        return "island_" + owner.toString().toLowerCase();
+        return "island_" + id();
     }
 
     /** Key path of this island's Nether. */
@@ -95,7 +114,7 @@ public final class Island {
     public UUID owner() { return owner; }
     public String ownerName() { return ownerName == null ? owner.toString().substring(0, 8) : ownerName; }
     public void ownerName(String n) { this.ownerName = n; }
-    public String name() { return name == null || name.isBlank() ? ownerName() + "'s World" : name; }
+    public String name() { return name == null || name.isBlank() ? ownerName() + "'s World" + (number > 1 ? " " + number : "") : name; }
     public String rawName() { return name; }
     public void name(String n) { this.name = n; }
     public IslandType type() { return type; }
@@ -210,6 +229,7 @@ public final class Island {
         YamlConfiguration y = new YamlConfiguration();
         y.set("owner", owner.toString());
         y.set("owner-name", ownerName);
+        if (number > 1) y.set("number", number);
         y.set("name", name);
         y.set("type", type.name());
         y.set("private", privateIsland);
@@ -253,7 +273,7 @@ public final class Island {
     public static Island fromYaml(YamlConfiguration y) {
         UUID owner = UUID.fromString(y.getString("owner"));
         IslandType type = IslandType.parse(y.getString("type", "FLAT"));
-        Island is = new Island(owner, y.getString("owner-name"), type == null ? IslandType.FLAT : type);
+        Island is = new Island(owner, y.getString("owner-name"), type == null ? IslandType.FLAT : type, y.getInt("number", 1));
         is.name = y.getString("name");
         is.privateIsland = y.getBoolean("private");
         is.created = y.getLong("created", System.currentTimeMillis());

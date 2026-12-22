@@ -30,6 +30,9 @@ permissions:
     default: true
   freebuild.museum:
     default: true
+  freebuild.worlds.2:
+    description: Have a second world
+    default: false
   freebuild.gamemode:
     description: Essentials /gamemode for yourself, only creative, survival and adventure
     default: true

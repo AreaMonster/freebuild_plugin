@@ -321,12 +321,12 @@ public final class LevelService implements Listener {
             reward(is.owner(), xpFor("visit-received", 5), visitor.getName() + " visited your world");
         }
         Data v = get(visitor.getUniqueId());
-        v.worldsVisited.add(is.owner().toString());
+        v.worldsVisited.add(is.id());
         if (!today.equals(v.exploreDay)) {
             v.exploreDay = today;
             v.exploredToday = 0;
         }
-        if (v.rewarded.add("explore:" + is.owner() + ":" + today) && v.exploredToday < cfg().getInt("explore-per-day", 15)) {
+        if (v.rewarded.add("explore:" + is.id() + ":" + today) && v.exploredToday < cfg().getInt("explore-per-day", 15)) {
             v.exploredToday++;
             give(visitor, xpFor("explore", 3), "exploring " + is.ownerName() + "'s world");
         }
@@ -358,23 +358,28 @@ public final class LevelService implements Listener {
     /** Current progress of an achievement for a player (0..target). */
     public long progress(UUID u, Achievement a) {
         Data d = get(u);
-        Island own = plugin.store().get(u);
+        // with several worlds the best one counts
+        java.util.List<Island> own = plugin.store().owned(u);
         long v = switch (a) {
-            case HOME_SWEET_HOME -> own != null ? 1 : 0;
-            case MAKE_IT_YOURS -> own != null && (own.rawName() != null || own.description() != null
-                    || own.greeting() != null || own.icon() != null) ? 1 : 0;
-            case TEAMWORK, COMMUNITY_PILLAR -> own == null ? 0 : own.members().size();
+            case HOME_SWEET_HOME -> own.isEmpty() ? 0 : 1;
+            case MAKE_IT_YOURS -> own.stream().anyMatch(i -> i.rawName() != null || i.description() != null
+                    || i.greeting() != null || i.icon() != null) ? 1 : 0;
+            case TEAMWORK, COMMUNITY_PILLAR -> best(own, i -> i.members().size());
             case POWER_TOOLS -> d.usedTools ? 1 : 0;
             case HISTORY_BUFF -> d.museum ? 1 : 0;
             case EXPLORER, GLOBETROTTER -> d.worldsVisited.size();
             case APPRECIATOR -> d.likesGiven;
-            case CROWD_FAVOURITE, SUPERSTAR -> own == null ? 0 : own.likes().size();
-            case OPEN_HOUSE, LANDMARK -> own == null ? 0 : own.visits();
+            case CROWD_FAVOURITE, SUPERSTAR -> best(own, i -> i.likes().size());
+            case OPEN_HOUSE, LANDMARK -> best(own, Island::visits);
             case GETTING_STARTED, DEDICATED, MASTER_CRAFTSMAN -> d.buildMinutes;
             case REGULAR, DEVOTED -> d.bestStreak;
-            case IN_THE_SPOTLIGHT -> own != null && own.highlighted() ? 1 : 0;
+            case IN_THE_SPOTLIGHT -> own.stream().anyMatch(Island::highlighted) ? 1 : 0;
         };
         return Math.min(v, a.target);
+    }
+
+    private static long best(java.util.List<Island> worlds, java.util.function.ToIntFunction<Island> value) {
+        return worlds.stream().mapToInt(value).max().orElse(0);
     }
 
     /** Unlocks every achievement the player has reached. */

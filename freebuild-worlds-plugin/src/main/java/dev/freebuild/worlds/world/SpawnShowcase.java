@@ -112,7 +112,7 @@ public final class SpawnShowcase implements Listener {
                 for (Entity e : w.getEntities()) {
                     if (e instanceof Interaction it && it.getScoreboardTags().contains(tag)) {
                         if (is == null) it.getPersistentDataContainer().remove(islandKey);
-                        else it.getPersistentDataContainer().set(islandKey, PersistentDataType.STRING, is.owner().toString());
+                        else it.getPersistentDataContainer().set(islandKey, PersistentDataType.STRING, is.id());
                     }
                 }
                 List<Integer> pos = heads == null ? List.of() : heads.getIntegerList(group + "." + rank);
@@ -160,8 +160,8 @@ public final class SpawnShowcase implements Listener {
         Long last = cooldown.get(p.getUniqueId());
         if (last != null && now - last < 1500) return true;
         cooldown.put(p.getUniqueId(), now);
-        String owner = it.getPersistentDataContainer().get(islandKey, PersistentDataType.STRING);
-        Island is = owner == null ? null : plugin.store().get(UUID.fromString(owner));
+        String id = it.getPersistentDataContainer().get(islandKey, PersistentDataType.STRING);
+        Island is = id == null ? null : plugin.store().byWorldName("island_" + id);
         if (is == null) {
             plugin.menus().main(p);
             return true;

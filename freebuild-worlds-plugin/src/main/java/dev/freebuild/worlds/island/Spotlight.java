@@ -99,6 +99,7 @@ public final class Spotlight {
         for (var e : candidates()) {
             if (picked.size() >= slots) break;
             Island is = e.getKey();
+            if (picked.stream().anyMatch(i -> i.owner().equals(is.owner()))) continue; // one world per player
             is.spotlightUntil(nextRotation);
             lastPicked.put(is.owner(), now);
             plugin.store().save(is);
@@ -108,7 +109,7 @@ public final class Spotlight {
         if (picked.isEmpty()) nextRotation = now + DAY;
         save();
         plugin.getLogger().info("Spotlight: " + (picked.isEmpty() ? "no world qualified this round, trying again in a day"
-                : String.join(", ", picked.stream().map(i -> i.ownerName()).toList())));
+                : String.join(", ", picked.stream().map(Island::label).toList())));
         if (announce && !picked.isEmpty()) {
             String names = String.join(", ", picked.stream().map(Island::name).toList());
             for (Player p : Bukkit.getOnlinePlayers()) Msg.send(p, "spotlight-announce", "names", names);

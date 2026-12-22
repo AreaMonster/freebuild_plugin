@@ -303,8 +303,9 @@ Paper's own packet limiter, book limits and item validation stay on.
 | Command | |
 |---|---|
 | `/is create [flat\|void\|normal]` | Create your world: superflat, empty sky with a small island, or natural terrain |
-| `/is home` | Go to your world |
-| `/is visit [player]` | Visit a world. Without a name it opens the browser |
+| `/is home [number]` | Go to your world (`/is home 2` = your second one) |
+| `/is worlds` | All your worlds, and a button to create another one if you may |
+| `/is visit [player] [number]` | Visit a world. Without a name it opens the browser |
 | `/is search <text>` | Find worlds by name, owner or description. Also a *Search* button in the browser; right-click it to clear |
 | `/is random` | Visit a random world (prefers active worlds) |
 | `/is warps [player]` | A world's warps: named spots visitors can jump to. Also *right-click* a world in the browser |
@@ -376,6 +377,26 @@ and not for other players. Entering another world or logging in puts them back i
 worlds with `visitor-adventure` visitors can't leave adventure mode. To take it away from a group, set
 `freebuild.gamemode` to `false` in LuckPerms.
 
+### More than one world
+
+Everyone can have one world. `freebuild.worlds.2` allows a second one:
+
+```
+/lp user <name> permission set freebuild.worlds.2 true
+/lp group <group> permission set freebuild.worlds.2 true
+```
+
+Each world has its own settings, members, bans, warps, Nether, likes and visits; levels count per
+player. A *Your worlds* button in the menu (or `/is worlds`) switches between them and creates the
+second one. Commands like `/is trust` or `/is private` change the world you stand in, otherwise your
+first one. With several worlds, `/is reset` only works while standing in the one to reset.
+
+Without the permission a second world stays and can still be used, but no new one can be created. For
+a third world, raise `max-worlds-per-player` in `config.yml` and give `freebuild.worlds.3`. In staff
+commands `<player>` is always the first world and `<player>:2` the second, e.g.
+`/fbadmin delete Steve:2 confirm`. Second worlds are saved in `islands/extra/`; older versions of the
+plugin ignore them.
+
 ## For admins
 
 | Command | |
@@ -395,7 +416,7 @@ worlds with `visitor-adventure` visitors can't leave adventure mode. To take it 
 | `/fbadmin nether <player> [template]` | Load or create someone's Nether |
 | `/fbadmin buildspawn` | Regenerate the spawn hub (see warning above) |
 | `/fbadmin feature <player>` | Toggle *featured*: shown first in the browser, with a glint and a ★ |
-| `/fbadmin create <player> <type>` | Create a world for someone (they don't need to be online) |
+| `/fbadmin create <player> <type>` | Create a world for someone (they don't need to be online). `<player>:2` creates their second one, with or without the permission |
 | `/fbadmin migrate dryrun\|run\|stop` | PlotSquared migration |
 | `/fbadmin lag [freeze\|unfreeze <player>]` | Lag guard status: busiest worlds and their numbers |
 | `/fbadmin guipack [status\|test\|preview <menu>\|icons\|resend]` | Custom menu artwork: status, artist test mode, previews, send a new version |

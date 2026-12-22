@@ -411,7 +411,7 @@ public final class LagGuard implements Listener {
 
     private String label(World w) {
         Island is = plugin.store().byWorld(w);
-        return is != null ? is.ownerName() + "'s world" : w.getName();
+        return is != null ? is.label() + "'s world" : w.getName();
     }
 
     /** Removes the usual lag sources and pauses redstone, pistons, liquids, explosions and spawns. */

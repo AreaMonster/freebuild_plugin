@@ -20,7 +20,7 @@ import java.util.Locale;
 
 public final class IslandCommand implements TabExecutor {
 
-    private static final List<String> SUBS = List.of("help", "create", "home", "visit", "trust", "untrust", "ban", "unban",
+    private static final List<String> SUBS = List.of("help", "create", "home", "worlds", "visit", "trust", "untrust", "ban", "unban",
             "kick", "private", "public", "setspawn", "name", "desc", "greeting", "icon", "flag", "settings", "members", "info",
             "like", "random", "search", "reset", "museum", "spawn", "nether", "templates", "warp", "warps", "setwarp", "delwarp", "report");
 
@@ -46,14 +46,26 @@ public final class IslandCommand implements TabExecutor {
             case "help", "?" -> Msg.send(p, "help");
             case "create", "new" -> {
                 if (!p.hasPermission("freebuild.island.create")) { Msg.send(p, "no-permission"); return true; }
+                if (!plugin.islands().mayCreate(p)) { Msg.send(p, "already-have-island"); return true; }
                 IslandType t = args.length > 1 ? IslandType.parse(args[1]) : null;
                 if (t == null) menus.create(p);
                 else if (t == IslandType.NORMAL && args.length < 3) {
                     menus.templatePicker(p, dev.freebuild.worlds.world.TemplateService.Dim.OVERWORLD, (pp, id) -> { pp.closeInventory(); plugin.islands().create(pp, t, id); }, menus::create);
                 } else plugin.islands().create(p, t, args.length > 2 ? args[2] : null);
             }
-            case "home", "h", "go", "tp" -> plugin.islands().home(p);
-            case "nether" -> plugin.islands().nether(p);
+            case "home", "h", "go", "tp" -> {
+                int n = number(args, 1);
+                if (n > 0) plugin.islands().home(p, n);
+                else plugin.islands().home(p);
+            }
+            case "nether" -> {
+                int n = number(args, 1);
+                Island is = n > 0 ? plugin.store().get(p.getUniqueId(), n) : null;
+                if (is != null) plugin.islands().nether(p, is);
+                else if (n > 0) Msg.send(p, "no-world-number", "number", String.valueOf(n));
+                else plugin.islands().nether(p);
+            }
+            case "worlds", "list" -> menus.worlds(p);
             case "templates", "gallery" -> menus.gallery(p);
             case "warp", "w" -> warp(p, args);
             case "warps" -> {
@@ -67,7 +79,7 @@ public final class IslandCommand implements TabExecutor {
             }
             case "visit", "v" -> {
                 if (args.length < 2) { menus.browse(p, 0, Menus.Sort.POPULAR, Menus.Filter.ACTIVE); return true; }
-                Island is = find(args[1]);
+                Island is = number(args, 2) > 0 ? find(args[1] + ":" + number(args, 2)) : find(args[1]);
                 if (is == null) {
                     // no exact match: show everything that contains the text
                     menus.browse(p, 0, Menus.Sort.POPULAR, Menus.Filter.ALL, String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
@@ -103,6 +115,11 @@ public final class IslandCommand implements TabExecutor {
         return true;
     }
 
+    /** A world number (1-99) at that position, or 0. */
+    private static int number(String[] args, int at) {
+        return args.length > at && args[at].matches("[1-9][0-9]?") ? Integer.parseInt(args[at]) : 0;
+    }
+
     /** Subcommands an admin may run on the world they stand in. */
     private static final java.util.Set<String> MANAGE = java.util.Set.of("settings", "flags", "flag", "set", "members", "team",
             "private", "lock", "public", "unlock", "open", "privacy", "setspawn", "sethome", "name", "rename", "desc",
@@ -126,10 +143,15 @@ public final class IslandCommand implements TabExecutor {
             is = here;
             Msg.send(p, "admin-editing", "name", here.name());
         } else {
-            is = plugin.store().get(p.getUniqueId());
+            is = plugin.islands().own(p);
             if (is == null) {
                 Msg.send(p, "no-island");
                 return;
+            }
+            // with several worlds, standing in one is what makes clear which one is meant
+            if (plugin.store().owned(p.getUniqueId()).size() > 1 && plugin.store().byWorld(p.getWorld()) != is) {
+                if (sub.equals("reset")) { Msg.send(p, "reset-stand-in-it"); return; }
+                Msg.send(p, "own-editing", "name", is.name(), "number", String.valueOf(is.number()));
             }
         }
         switch (sub) {
@@ -232,7 +254,7 @@ public final class IslandCommand implements TabExecutor {
                     return;
                 }
                 String template = t == IslandType.NORMAL && args.length > 3 ? args[2] : null;
-                plugin.islands().reset(p, t, template);
+                plugin.islands().reset(p, is, t, template);
             }
             default -> Msg.send(p, "help");
         }
@@ -241,7 +263,7 @@ public final class IslandCommand implements TabExecutor {
     /** The world whose warps /is warps and /is warp <name> mean: the one you stand in, else your own. */
     private Island warpWorldHere(Player p) {
         Island here = plugin.store().byWorld(p.getWorld());
-        return here != null ? here : plugin.store().get(p.getUniqueId());
+        return here != null ? here : plugin.islands().own(p);
     }
 
     /** /is warp <name> | /is warp <player> [name] */
@@ -263,8 +285,9 @@ public final class IslandCommand implements TabExecutor {
         // one word: a warp of the world you're in, then of your own world, then a player's world
         Island here = plugin.store().byWorld(p.getWorld());
         if (here != null && here.warp(args[1]) != null) { plugin.islands().teleport(p, here, here.warp(args[1])); return; }
-        Island own = plugin.store().get(p.getUniqueId());
-        if (own != null && own.warp(args[1]) != null) { plugin.islands().teleport(p, own, own.warp(args[1])); return; }
+        for (Island own : plugin.store().owned(p.getUniqueId())) {
+            if (own.warp(args[1]) != null) { plugin.islands().teleport(p, own, own.warp(args[1])); return; }
+        }
         Island other = find(args[1]);
         if (other == null) { Msg.send(p, "warp-unknown", "warp", args[1]); return; }
         if (other.warps().isEmpty()) plugin.islands().teleport(p, other);
@@ -284,18 +307,20 @@ public final class IslandCommand implements TabExecutor {
 
     private Island islandHere(Player p) {
         Island is = plugin.store().byWorld(p.getWorld());
-        return is != null ? is : plugin.store().get(p.getUniqueId());
+        return is != null ? is : plugin.islands().own(p);
     }
 
-    /** Finds an island by owner name (online, cached) or island name. */
+    /** Finds an island by owner name (online, cached; "Steve:2" for their second one) or island name. */
     private Island find(String name) {
-        Player online = Bukkit.getPlayerExact(name);
-        if (online != null && plugin.store().get(online.getUniqueId()) != null) return plugin.store().get(online.getUniqueId());
-        for (Island is : plugin.store().all()) {
-            if (is.ownerName().equalsIgnoreCase(name)) return is;
+        var ref = dev.freebuild.worlds.island.IslandStore.Ref.parse(name);
+        Player online = Bukkit.getPlayerExact(ref.player());
+        Island hit = online == null ? null : plugin.store().get(online.getUniqueId(), ref.number());
+        if (hit == null) hit = plugin.store().byLabel(name);
+        if (hit != null) return hit;
+        if (!ref.explicit()) {
+            // no world 1 (deleted), but maybe another one
+            for (Island is : plugin.store().all()) if (is.ownerName().equalsIgnoreCase(name)) return is;
         }
-        OfflinePlayer op = Bukkit.getOfflinePlayerIfCached(name);
-        if (op != null && plugin.store().get(op.getUniqueId()) != null) return plugin.store().get(op.getUniqueId());
         for (Island is : plugin.store().all()) {
             if (is.rawName() != null && is.rawName().equalsIgnoreCase(name)) return is;
         }
@@ -309,29 +334,32 @@ public final class IslandCommand implements TabExecutor {
         if (args.length == 2) {
             switch (sub) {
                 case "create", "reset" -> { return prefix(List.of("flat", "void", "normal"), args[1]); }
-                case "nether" -> { return List.of(); }
+                case "home", "h", "go", "tp", "nether" -> {
+                    if (!(sender instanceof Player p)) return List.of();
+                    List<Island> own = plugin.store().owned(p.getUniqueId());
+                    return own.size() < 2 ? List.of() : prefix(own.stream().map(i -> String.valueOf(i.number())).toList(), args[1]);
+                }
                 case "flag", "flags", "set" -> { return prefix(Arrays.stream(Flag.values()).map(f -> f.key).toList(), args[1]); }
                 case "warp", "w" -> {
                     List<String> names = new ArrayList<>();
                     if (sender instanceof Player p) {
                         Island here = plugin.store().byWorld(p.getWorld());
                         if (here != null) here.warps().values().forEach(w -> names.add(w.name()));
-                        Island own = plugin.store().get(p.getUniqueId());
-                        if (own != null) own.warps().values().forEach(w -> names.add(w.name()));
+                        for (Island own : plugin.store().owned(p.getUniqueId())) own.warps().values().forEach(w -> names.add(w.name()));
                     }
-                    for (Island is : plugin.store().all()) if (!is.warps().isEmpty()) names.add(is.ownerName());
+                    for (Island is : plugin.store().all()) if (!is.warps().isEmpty()) names.add(is.label());
                     return prefix(names.stream().distinct().toList(), args[1]);
                 }
                 case "delwarp", "setwarp" -> {
                     if (!(sender instanceof Player p)) return List.of();
                     Island is = plugin.islands().manageableHere(p);
-                    if (is == null) is = plugin.store().get(p.getUniqueId());
+                    if (is == null) is = plugin.islands().own(p);
                     return is == null ? List.of() : prefix(is.warps().values().stream().map(Island.Warp::name).toList(), args[1]);
                 }
                 case "report" -> { return prefix(List.of("<reason>"), args[1]); }
                 case "visit", "info", "warps" -> {
                     List<String> names = new ArrayList<>();
-                    for (Island is : plugin.store().all()) names.add(is.ownerName());
+                    for (Island is : plugin.store().all()) names.add(is.label());
                     return prefix(names, args[1]);
                 }
                 case "trust", "untrust", "ban", "unban", "kick", "add", "remove" -> {

@@ -144,6 +144,29 @@ public final class IslandService {
         return entry(p, is) == Entry.ALLOWED;
     }
 
+    // ------------------------------------------------------------------ several worlds per player
+
+    /**
+     * How many worlds a player may create: 1, or n with freebuild.worlds.&lt;n&gt;. The config sets the
+     * upper limit, so that "*" in a permission plugin doesn't mean dozens of worlds.
+     */
+    public int maxWorlds(Player p) {
+        for (int n = Math.min(99, plugin.getConfig().getInt("max-worlds-per-player", 2)); n > 1; n--) {
+            if (p.hasPermission("freebuild.worlds." + n)) return n;
+        }
+        return 1;
+    }
+
+    public boolean mayCreate(Player p) {
+        return store().owned(p.getUniqueId()).size() < maxWorlds(p);
+    }
+
+    /** The own world a player means: the one they stand in, otherwise their first. Null if they have none. */
+    public Island own(Player p) {
+        Island here = store().byWorld(p.getWorld());
+        return here != null && here.isOwner(p.getUniqueId()) ? here : store().get(p.getUniqueId());
+    }
+
     // ------------------------------------------------------------------ travel
 
     /** The spawn point, centred on its block and facing the way it was set. */
@@ -174,6 +197,13 @@ public final class IslandService {
         teleport(p, is);
     }
 
+    /** /is home 2 */
+    public void home(Player p, int number) {
+        Island is = store().get(p.getUniqueId(), number);
+        if (is == null) Msg.send(p, "no-world-number", "number", String.valueOf(number));
+        else teleport(p, is);
+    }
+
     /** Checks access, loads the world if needed and teleports. */
     public CompletableFuture<Boolean> teleport(Player p, Island is) {
         switch (entry(p, is)) {
@@ -186,7 +216,7 @@ public final class IslandService {
             if (worlds().loaded(is) == null) Msg.send(p, "loading", "name", is.name());
             w = worlds().load(is);
         } catch (RuntimeException e) {
-            plugin.getLogger().warning("Could not load world of " + is.ownerName() + ": " + e.getMessage());
+            plugin.getLogger().warning("Could not load world of " + is.label() + ": " + e.getMessage());
             Msg.send(p, "create-failed", "reason", String.valueOf(e.getMessage()));
             return CompletableFuture.completedFuture(false);
         }
@@ -229,11 +259,11 @@ public final class IslandService {
 
     /** {@code template}: overworld template id for NORMAL worlds (null = default). */
     public void create(Player p, IslandType type, String template) {
-        if (store().get(p.getUniqueId()) != null) {
+        if (!mayCreate(p)) {
             Msg.send(p, "already-have-island");
             return;
         }
-        Island is = new Island(p.getUniqueId(), p.getName(), type);
+        Island is = new Island(p.getUniqueId(), p.getName(), type, store().nextNumber(p.getUniqueId()));
         if (type == IslandType.NORMAL) is.template(templateOrDefault(template));
         is.setPrivate(plugin.getConfig().getBoolean("default-private", false));
         build(p, is, false);
@@ -245,13 +275,9 @@ public final class IslandService {
         return t == null ? id : t.id();
     }
 
-    /** Resets the main world (and its Nether) to a new type/template. */
-    public void reset(Player p, IslandType type, String template) {
-        Island is = store().get(p.getUniqueId());
-        if (is == null) {
-            Msg.send(p, "no-island");
-            return;
-        }
+    /** Resets one of the player's own worlds (and its Nether) to a new type/template. */
+    public void reset(Player p, Island is, IslandType type, String template) {
+        if (!resettable(p, is)) return;
         if (!busy.add(p.getUniqueId())) return;
         plugin.trash().discard(is, dev.freebuild.worlds.world.Trash.Kind.WORLD, "reset to " + type.displayName(), p.getName())
                 .whenComplete((v, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
@@ -268,6 +294,13 @@ public final class IslandService {
             is.warps().clear();
             build(p, is, true);
         }));
+    }
+
+    /** Own world, and not deleted or replaced since the menu was opened. */
+    private boolean resettable(Player p, Island is) {
+        if (is != null && is.isOwner(p.getUniqueId()) && store().isCurrent(is)) return true;
+        Msg.send(p, "no-island");
+        return false;
     }
 
     /** Prepares the world folder (template copy off the main thread), then loads and teleports. */
@@ -287,6 +320,10 @@ public final class IslandService {
                 Msg.send(p, "create-failed", "reason", String.valueOf(err.getCause() != null ? err.getCause().getMessage() : err.getMessage()));
                 return;
             }
+            if (!reset && store().get(is.owner(), is.number()) != null) { // an admin made one in the meantime
+                Msg.send(p, "already-have-island");
+                return;
+            }
             store().add(is);
             teleport(p, is).thenAccept(ok -> {
                 if (ok) Msg.send(p, reset ? "reset-done" : "created");
@@ -294,13 +331,13 @@ public final class IslandService {
         }));
     }
 
-    /** Admin: creates a world for any (possibly offline) player without teleporting anyone. */
-    public CompletableFuture<Island> createFor(UUID owner, String name, IslandType type, String template) {
-        if (store().get(owner) != null) return CompletableFuture.failedFuture(new IllegalStateException("already has a world"));
+    /** Admin: creates world {@code number} for any (possibly offline) player without teleporting anyone. */
+    public CompletableFuture<Island> createFor(UUID owner, String name, int number, IslandType type, String template) {
+        if (store().get(owner, number) != null) return CompletableFuture.failedFuture(new IllegalStateException("already has a world " + number));
         if (type == IslandType.NORMAL && !plugin.templates().has(dev.freebuild.worlds.world.TemplateService.Dim.OVERWORLD)) {
             return CompletableFuture.failedFuture(new IllegalStateException("no overworld template yet"));
         }
-        Island is = new Island(owner, name, type);
+        Island is = new Island(owner, name, type, number);
         if (type == IslandType.NORMAL) is.template(templateOrDefault(template));
         is.setPrivate(plugin.getConfig().getBoolean("default-private", false));
         CompletableFuture<Void> prepare = type == IslandType.NORMAL
@@ -309,6 +346,7 @@ public final class IslandService {
         CompletableFuture<Island> result = new CompletableFuture<>();
         prepare.whenComplete((v, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (err != null) { result.completeExceptionally(err); return; }
+            if (store().get(owner, number) != null) { result.completeExceptionally(new IllegalStateException("already has a world " + number)); return; }
             try {
                 store().add(is);
                 worlds().load(is);
@@ -324,17 +362,19 @@ public final class IslandService {
 
     /** /is nether and the menu button: go to your Nether, creating it (template picker) the first time. */
     public void nether(Player p) {
-        Island is = store().get(p.getUniqueId());
-        if (is == null) {
-            Msg.send(p, "no-island");
-            return;
-        }
+        Island is = own(p);
+        if (is == null) Msg.send(p, "no-island");
+        else nether(p, is);
+    }
+
+    /** The Nether of one of the player's own worlds. */
+    public void nether(Player p, Island is) {
         if (worlds().netherExists(is)) {
             teleportNether(p, is);
         } else if (!plugin.templates().has(dev.freebuild.worlds.world.TemplateService.Dim.NETHER)) {
             Msg.send(p, "create-failed", "reason", "the Nether is not set up yet, ask an admin");
         } else if (is.netherTemplate() == null || plugin.templates().get(dev.freebuild.worlds.world.TemplateService.Dim.NETHER, is.netherTemplate()) == null) {
-            plugin.menus().templatePicker(p, dev.freebuild.worlds.world.TemplateService.Dim.NETHER, (pl, id) -> createNether(pl, is, id), pl -> plugin.menus().main(pl));
+            plugin.menus().templatePicker(p, dev.freebuild.worlds.world.TemplateService.Dim.NETHER, (pl, id) -> createNether(pl, is, id), pl -> plugin.menus().main(pl, is));
         } else {
             createNether(p, is, is.netherTemplate());
         }
@@ -361,12 +401,8 @@ public final class IslandService {
     }
 
     /** Deletes the Nether and creates it again from another template. */
-    public void resetNether(Player p, String templateId) {
-        Island is = store().get(p.getUniqueId());
-        if (is == null) {
-            Msg.send(p, "no-island");
-            return;
-        }
+    public void resetNether(Player p, Island is, String templateId) {
+        if (!resettable(p, is)) return;
         plugin.trash().discard(is, dev.freebuild.worlds.world.Trash.Kind.NETHER, "Nether reset", p.getName())
                 .whenComplete((v, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (err != null) {
@@ -571,8 +607,7 @@ public final class IslandService {
     /** Remembers that this player (owner or member) was online, for "active worlds". */
     public void markActive(UUID player) {
         long now = System.currentTimeMillis();
-        Island own = store().get(player);
-        if (own != null) { own.activeSeen(now); store().save(own); }
+        for (Island own : store().owned(player)) { own.activeSeen(now); store().save(own); }
         for (Island is : store().memberOf(player)) { is.activeSeen(now); store().save(is); }
     }
 

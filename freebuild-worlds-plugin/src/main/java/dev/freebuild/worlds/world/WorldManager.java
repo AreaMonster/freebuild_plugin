@@ -37,7 +37,7 @@ import java.util.stream.Stream;
  * Loads player worlds on demand and unloads them again once they have been empty for a while.
  * <p>
  * Paper 26 stores every extra world as a dimension inside the main level folder, so a player world
- * lives in {@code <level>/dimensions/freebuild/island_<uuid>/}.
+ * lives in {@code <level>/dimensions/freebuild/island_<uuid>/} (second worlds: {@code island_<uuid>_2}).
  */
 public final class WorldManager {
 
@@ -125,7 +125,7 @@ public final class WorldManager {
             initialiseNew(w, is);
         }
         markUsed(w);
-        plugin.getLogger().info("Loaded world of " + is.ownerName() + " in "
+        plugin.getLogger().info("Loaded world of " + is.label() + " in "
                 + (System.nanoTime() - start) / 1_000_000 + " ms" + (fresh ? " (new)" : ""));
         return w;
     }
@@ -333,7 +333,7 @@ public final class WorldManager {
             plugin.store().save(is);
         }
         markUsed(w);
-        plugin.getLogger().info("Loaded the Nether of " + is.ownerName() + (fresh ? " (new)" : ""));
+        plugin.getLogger().info("Loaded the Nether of " + is.label() + (fresh ? " (new)" : ""));
         return w;
     }
 

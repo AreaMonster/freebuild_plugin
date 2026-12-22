@@ -2,7 +2,10 @@
 prefix: "<dark_gray>[<gradient:#5ee7a0:#3fb8ff>Freebuild</gradient>]</dark_gray> "
 
 no-island: "<prefix><gray>You don't have a world yet. Use <yellow>/is create</yellow> or <yellow>/is</yellow> to make one."
-already-have-island: "<prefix><red>You already have a world. Use <yellow>/is home</yellow>."
+already-have-island: "<prefix><red>You can't have another world. Use <yellow>/is home</yellow>."
+no-world-number: "<prefix><red>You don't have a world <number>."
+own-editing: "<prefix><gray>This is about <white><name></white> (your world <number>). Stand in another of your worlds to change that one."
+reset-stand-in-it: "<prefix><red>You have several worlds. Stand in the one you want to reset."
 creating: "<prefix><gray>Creating your <yellow><type></yellow> world..."
 created: "<prefix><green>Your world is ready! Welcome home."
 create-failed: "<prefix><red>Could not create your world: <reason>"
@@ -79,7 +82,8 @@ help: |-
   <gradient:#5ee7a0:#3fb8ff><bold>Freebuild Worlds</bold></gradient>
   <yellow>/is</yellow> <gray>- open the menu</gray>
   <yellow>/is create [flat|void|normal]</yellow> <gray>- create your world</gray>
-  <yellow>/is home</yellow> <gray>- go to your world</gray>
+  <yellow>/is home [number]</yellow> <gray>- go to your world</gray>
+  <yellow>/is worlds</yellow> <gray>- all your worlds</gray>
   <yellow>/is visit [player]</yellow> <gray>- visit a world (no name: browse)</gray>
   <yellow>/is search <text></yellow> <gray>- find worlds by name, owner or description</gray>
   <yellow>/is nether</yellow> <gray>- your own Nether (portals in your world lead there too)</gray>

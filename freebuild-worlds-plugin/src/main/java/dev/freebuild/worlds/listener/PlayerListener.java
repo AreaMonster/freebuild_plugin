@@ -91,9 +91,10 @@ public final class PlayerListener implements Listener {
         Player p = e.getPlayer();
         dev.freebuild.worlds.util.Skins.learn(p);
         Island own = plugin.store().get(p.getUniqueId());
-        if (own != null && !p.getName().equals(own.ownerName())) {
-            own.ownerName(p.getName());
-            plugin.store().save(own);
+        for (Island is : plugin.store().owned(p.getUniqueId())) {
+            if (p.getName().equals(is.ownerName())) continue;
+            is.ownerName(p.getName());
+            plugin.store().save(is);
         }
         plugin.islands().onEnterWorld(p, null);
         plugin.islands().markActive(p.getUniqueId());
